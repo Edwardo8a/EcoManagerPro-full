@@ -1,0 +1,99 @@
+🌐 EcoManager-full/
+│
+├── 🖥️ BACKEND (API REST)
+│   ┌────────────────────────────────────────────────────────────┐
+│   │                                                             │
+│   ├── 📂 back/                                                 │
+│   │   ├── 📦 node_modules/             # Dependencias (oculto)  │
+│   │   │                                                         │
+│   │   ├── ⚙️ src/                       # Código fuente         │
+│   │   │   ├── 📁 config/                                        │
+│   │   │   │   └── database.js           # Conexión a BD         │
+│   │   │   │                                                     │
+│   │   │   ├── 🎮 controllers/                                   │
+│   │   │   │   └── authController.js     # Lógica de auth        │
+│   │   │   │                                                     │
+│   │   │   ├── 🛡️ middlewares/                                   │
+│   │   │   │   ├── authMiddleware.js     # Verificar JWT         │
+│   │   │   │   └── validationMiddleware.js # Validar datos       │
+│   │   │   │                                                     │
+│   │   │   ├── 📊 models/                                        │
+│   │   │   │   ├── SesionModel.js        # Modelo de sesiones    │
+│   │   │   │   └── UsuarioModel.js       # Modelo de usuarios    │
+│   │   │   │                                                     │
+│   │   │   ├── 🛣️ routes/                                        │
+│   │   │   │   ├── authRoutes.js         # Rutas de auth         │
+│   │   │   │   └── index.js              # Centralizador         │
+│   │   │   │                                                     │
+│   │   │   ├── 🧰 utils/                                         │
+│   │   │   │   ├── hashUtils.js          # Encriptación          │
+│   │   │   │   └── tokenUtils.js         # Manejo de JWT         │
+│   │   │   │                                                     │
+│   │   │   └── app.js                    # Configuración Express │
+│   │   │                                                         │
+│   │   ├── 🔐 .env                        # Variables de entorno │
+│   │   ├── 📝 estructura.txt              # Backup estructura     │
+│   │   ├── 📦 package-lock.json           # Versiones exactas     │
+│   │   ├── 📦 package.json                # Dependencias          │
+│   │   └── 🚀 server.js                    # Punto de entrada     │
+│   │                                                             │
+│   └────────────────────────────────────────────────────────────┘
+│
+├── 🎨 FRONTEND (React + Vite)
+│   ┌────────────────────────────────────────────────────────────┐
+│   │                                                             │
+│   ├── 📂 front/                                                │
+│   │   ├── 📦 node_modules/             # Dependencias (oculto)  │
+│   │   │                                                         │
+│   │   ├── 🗃️ .git/                      # Control de versiones │
+│   │   │                                                         │
+│   │   ├── 📁 src/                        # Código fuente        │
+│   │   │   ├── 🖼️ assets/                                        │
+│   │   │   │   └── mapa_interactivo.png   # Imagen del mapa      │
+│   │   │   │                                                     │
+│   │   │   ├── 🧩 components/                                    │
+│   │   │   │   ├── 📁 sections/           # Secciones landing    │
+│   │   │   │   │   ├── Beneficios.jsx                           │
+│   │   │   │   │   ├── CTA.jsx                                  │
+│   │   │   │   │   ├── Footer.jsx                               │
+│   │   │   │   │   ├── Header.jsx                               │
+│   │   │   │   │   ├── Hero.jsx                                 │
+│   │   │   │   │   ├── Indicadores.jsx                          │
+│   │   │   │   │   ├── Problema.jsx                             │
+│   │   │   │   │   └── Solucion.jsx                             │
+│   │   │   │   │                                                 │
+│   │   │   │   ├── 📁 ui/                # Componentes UI       │
+│   │   │   │   │   ├── custom-markers.jsx # Marcadores mapa     │
+│   │   │   │   │   └── map.jsx           # Componente mapa      │
+│   │   │   │   │                                                 │
+│   │   │   │   ├── Button.jsx             # Botón reutilizable   │
+│   │   │   │   └── Card.jsx               # Tarjeta reutilizable │
+│   │   │   │                                                     │
+│   │   │   ├── 📚 lib/                                           │
+│   │   │   │   └── utils.js               # Utilidades           │
+│   │   │   │                                                     │
+│   │   │   ├── 📄 pages/                                          │
+│   │   │   │   ├── DashboardPage.jsx      # Mapa y datos         │
+│   │   │   │   ├── LandingPage.jsx        # Página principal     │
+│   │   │   │   └── SearchPage.jsx         # Búsqueda avanzada    │
+│   │   │   │                                                     │
+│   │   │   ├── 🔌 services/                                      │
+│   │   │   │   ├── searchData.js          # Datos de prueba      │
+│   │   │   │   └── searchService.js       # Servicio mock        │
+│   │   │   │                                                     │
+│   │   │   ├── App.jsx                    # Componente raíz      │
+│   │   │   ├── index.css                  # Estilos globales     │
+│   │   │   └── main.jsx                   # Punto de entrada     │
+│   │   │                                                         │
+│   │   ├── 📄 Archivos de configuración                           │
+│   │   │   ├── .gitignore                 # Archivos ignorados   │
+│   │   │   ├── GUIA_INSTALACION.md        # Guía de instalación  │
+│   │   │   ├── index.html                  # HTML principal       │
+│   │   │   ├── package-lock.json           # Versiones exactas    │
+│   │   │   ├── package.json                # Dependencias         │
+│   │   │   ├── postcss.config.js           # Configuración PostCSS│
+│   │   │   ├── README.md                   # Documentación        │
+│   │   │   ├── tailwind.config.js           # Configuración TW    │
+│   │   │   └── vite.config.js               # Configuración Vite  │
+│   │   │                                                         │
+│   └────────────────────────────────────────────────────────────┘
