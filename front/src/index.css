@@ -1,0 +1,180 @@
+/* =====================================================
+   IMPORTACIONES - DEBEN IR AL PRINCIPIO
+   ===================================================== */
+@import 'leaflet/dist/leaflet.css';
+
+/* =====================================================
+   TAILWIND - DIRECTIVAS PRINCIPALES
+   ===================================================== */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =====================================================
+   ESTILOS GLOBALES - ECOMANAGER PRO
+   ===================================================== */
+
+@layer base {
+  * {
+    @apply box-border;
+  }
+
+  html {
+    @apply scroll-smooth;
+  }
+
+  body {
+    @apply font-sans text-gray-900 antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-bold;
+  }
+}
+
+@layer components {
+  /* Container personalizado */
+  .container-custom {
+    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
+  }
+
+  /* Botón primario personalizado */
+  .btn-primary {
+    @apply inline-flex items-center justify-center px-6 py-3 bg-primary text-white font-semibold rounded hover:bg-primary-600 transition-colors duration-300 shadow-brand-md hover:shadow-brand-lg;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center px-6 py-3 bg-transparent text-primary font-semibold rounded border-2 border-primary hover:bg-primary hover:text-white transition-all duration-300;
+  }
+
+  /* Card base */
+  .card {
+    @apply bg-white rounded-lg shadow-brand-sm hover:shadow-brand-md transition-shadow duration-300 p-6;
+  }
+
+  /* Sección base */
+  .section {
+    @apply py-section;
+  }
+
+  /* Animaciones de entrada */
+  .fade-in {
+    @apply opacity-0 translate-y-8;
+    animation: fadeInUp 0.8s ease forwards;
+  }
+
+  @keyframes fadeInUp {
+    to {
+      @apply opacity-100 translate-y-0;
+    }
+  }
+}
+
+@layer utilities {
+  /* Utilidades personalizadas */
+  .text-gradient {
+    @apply bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent;
+  }
+
+  .bg-gradient-brand {
+    @apply bg-gradient-to-br from-primary to-dark;
+  }
+
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* =====================================================
+   SMOOTH SCROLL BEHAVIOR
+   ===================================================== */
+html {
+  scroll-padding-top: 80px;
+}
+
+/* =====================================================
+   LOADER / SPINNER
+   ===================================================== */
+.spinner {
+  border: 3px solid rgba(0, 153, 133, 0.1);
+  border-top: 3px solid #009985;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* =====================================================
+   ESTILOS PERSONALIZADOS DEL MAPA
+   ===================================================== */
+
+/* Marcadores personalizados */
+.custom-marker {
+  background: transparent !important;
+  border: none !important;
+}
+
+/* Popups personalizados */
+.custom-popup .leaflet-popup-content-wrapper {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 153, 133, 0.2);
+  padding: 0;
+  overflow: hidden;
+}
+
+.custom-popup .leaflet-popup-content {
+  margin: 0;
+  padding: 16px;
+  font-family: 'Montserrat', sans-serif;
+}
+
+.custom-popup .leaflet-popup-tip {
+  background: white;
+  box-shadow: 0 2px 8px rgba(0, 153, 133, 0.1);
+}
+
+.custom-popup h3 {
+  color: #005357;
+  margin-bottom: 12px;
+}
+
+/* Controles del mapa */
+.leaflet-control-zoom a {
+  background-color: #009985 !important;
+  color: white !important;
+  border: none !important;
+  width: 36px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  font-size: 20px !important;
+  border-radius: 6px !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #007a6a !important;
+}
+
+.leaflet-control-zoom {
+  border: none !important;
+  box-shadow: 0 4px 16px rgba(0, 153, 133, 0.15) !important;
+}
+
+/* Animación de marcadores */
+.custom-marker svg {
+  transition: transform 0.2s ease;
+}
+
+.custom-marker:hover svg {
+  transform: scale(1.1);
+}
