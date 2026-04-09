@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(**)",
+      "Write(src/**)",
+      "Bash(npm run dev)",
+      "Bash(npm run build)",
+      "Bash(npm install *)"
+    ],
+    "deny": [
+      "Bash(rm -rf *)",
+      "Write(../back/**)"
+    ]
+  },
+ "mcpServers": {
+  "context7": {
+    "command": "npx",
+    "args": ["-y", "@upstash/context7-mcp"]
+  },
+  "playwright": {
+    "command": "npx",
+    "args": ["-y", "@playwright/mcp@latest"]
+  }
+}
+}

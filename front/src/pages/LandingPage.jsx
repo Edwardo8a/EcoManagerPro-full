@@ -7,7 +7,8 @@ import Beneficios from '../components/sections/Beneficios';
 import Indicadores from '../components/sections/Indicadores';
 import CTA from '../components/sections/CTA';
 import Footer from '../components/sections/Footer';
-import { Link } from 'react-router-dom'; // 👈 NUEVO
+import { Link } from 'react-router-dom';
+import { Megaphone } from 'lucide-react';
 
 const LandingPage = () => {
   return (
@@ -31,9 +32,10 @@ const LandingPage = () => {
             </p>
             <Link
               to="/denuncias"
-              className="inline-block bg-white text-primary px-8 py-4 rounded-xl font-bold text-lg hover:bg-primary-50 transition-colors shadow-xl"
+              className="inline-flex items-center gap-2 bg-white text-primary px-8 py-4 rounded-xl font-bold text-lg hover:bg-primary-50 transition-colors shadow-xl"
             >
-              📢 Hacer una denuncia
+              <Megaphone className="w-5 h-5" aria-hidden="true" />
+              Hacer una denuncia
             </Link>
           </div>
         </section>

@@ -42,10 +42,10 @@ export default function RegisterPage() {
 
     try {
       const userData = {
-        nombre: formData.nombre,
+        name: formData.nombre,
         email: formData.email,
         password: formData.password,
-        rol: formData.rol
+        zone: 'Centro', // valor por defecto — sin campo de zona en el formulario
       };
       
       await register(userData);

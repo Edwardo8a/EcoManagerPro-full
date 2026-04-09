@@ -1,32 +1,51 @@
+// =====================================================
+// Solucion.jsx - CON ICONOS LUCIDE
+// Todos los emojis reemplazados por iconos profesionales
+// =====================================================
 import { motion } from 'framer-motion'
 import Card from '../Card'
+
+// ✅ IMPORTS DE ICONOS LUCIDE
+import { Radio, Bot, BarChart3, Cpu, Monitor, TrendingUp } from 'lucide-react'
 
 const Solucion = () => {
   const pilares = [
     {
       numero: '1',
-      icon: '📡',
+      icon: <Radio className="w-12 h-12" />,  // 📡 → Radio
       titulo: 'Recopilación de Datos',
       descripcion: 'Red de sensores IoT distribuidos estratégicamente en el municipio capturan datos de contaminantes atmosféricos en tiempo real, 24/7.'
     },
     {
       numero: '2',
-      icon: '🤖',
+      icon: <Bot className="w-12 h-12" />,  // 🤖 → Bot
       titulo: 'Procesamiento Inteligente',
       descripcion: 'Algoritmos de análisis procesan la información recopilada, identifican patrones y generan reportes comprensibles para diferentes audiencias.'
     },
     {
       numero: '3',
-      icon: '📊',
+      icon: <BarChart3 className="w-12 h-12" />,  // 📊 → BarChart3
       titulo: 'Visualización Clara',
       descripcion: 'Dashboard intuitivo presenta resultados de forma accesible para autoridades, investigadores y ciudadanos interesados en conocer la calidad del aire.'
     }
   ]
 
   const galeria = [
-    { icon: '📡', titulo: 'Sensores IoT', descripcion: 'Red de dispositivos' },
-    { icon: '💻', titulo: 'Dashboard Web', descripcion: 'Interfaz de usuario' },
-    { icon: '📈', titulo: 'Visualización de Datos', descripcion: 'Gráficos e informes' }
+    { 
+      icon: <Cpu className="w-16 h-16 text-primary" />,  // 📡 → Cpu (IoT)
+      titulo: 'Sensores IoT', 
+      descripcion: 'Red de dispositivos' 
+    },
+    { 
+      icon: <Monitor className="w-16 h-16 text-primary" />,  // 💻 → Monitor
+      titulo: 'Dashboard Web', 
+      descripcion: 'Interfaz de usuario' 
+    },
+    { 
+      icon: <TrendingUp className="w-16 h-16 text-primary" />,  // 📈 → TrendingUp
+      titulo: 'Visualización de Datos', 
+      descripcion: 'Gráficos e informes' 
+    }
   ]
 
   return (
@@ -63,8 +82,8 @@ const Solucion = () => {
                 {/* Decorative top border */}
                 <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-primary to-accent transform scale-x-0 group-hover:scale-x-100 transition-transform duration-500" />
                 
-                {/* Icon Circle */}
-                <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-gradient-to-br from-light to-accent flex items-center justify-center text-4xl shadow-brand-md">
+                {/* ✅ Icon Circle - ACTUALIZADO */}
+                <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-gradient-to-br from-light to-accent flex items-center justify-center shadow-brand-md text-white">
                   {pilar.icon}
                 </div>
 
@@ -104,7 +123,7 @@ const Solucion = () => {
           </p>
         </Card>
 
-        {/* Galería del Sistema */}
+        {/* ✅ Galería del Sistema - ACTUALIZADA */}
         <div className="grid md:grid-cols-3 gap-6">
           {galeria.map((item, index) => (
             <motion.div
@@ -114,8 +133,8 @@ const Solucion = () => {
               viewport={{ once: true }}
               transition={{ duration: 0.4, delay: index * 0.1 }}
             >
-              <Card className="text-center h-64 flex flex-col items-center justify-center border-2 border-dashed border-gray-300 hover:border-primary">
-                <div className="text-6xl mb-4">{item.icon}</div>
+              <Card className="text-center h-64 flex flex-col items-center justify-center border-2 border-dashed border-gray-300 hover:border-primary transition-colors">
+                <div className="mb-4">{item.icon}</div>
                 <h4 className="font-bold text-dark mb-2">{item.titulo}</h4>
                 <p className="text-sm text-gray-500">{item.descripcion}</p>
               </Card>

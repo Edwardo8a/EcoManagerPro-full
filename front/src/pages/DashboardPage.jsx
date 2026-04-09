@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
+import { Map, Layers, Filter, Tag, MapPin, Factory, X, Wind, Gauge, Cloud, BarChart2, FileText } from 'lucide-react'
+// Clock se importa internamente desde MapComponents vía SensorPopup
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import MarkerClusterGroup from 'react-leaflet-cluster'
 import L from 'leaflet'
@@ -6,24 +8,7 @@ import 'leaflet/dist/leaflet.css'
 import 'react-leaflet-cluster/dist/assets/MarkerCluster.css'
 import 'react-leaflet-cluster/dist/assets/MarkerCluster.Default.css'
 import Header from '../components/sections/Header'
-
-// =====================================================
-// DATOS MOCK - Sensores en San Juan del Río
-// =====================================================
-const SENSORS_DATA = [
-  { id: 1, name: 'Sensor Centro Histórico',      position: [20.3880, -99.9574], pm25: 45, pm10: 70, o3: 40, status: 'MODERADO', type: 'sensor' },
-  { id: 2, name: 'Zona Industrial Norte',         position: [20.4050, -99.9500], pm25: 95, pm10: 140, o3: 55, status: 'ALTO',     type: 'empresa' },
-  { id: 3, name: 'Sensor Parque El Palmar',       position: [20.3800, -99.9650], pm25: 18, pm10: 30, o3: 25, status: 'BUENO',    type: 'sensor' },
-  { id: 4, name: 'Planta Automotriz Querétaro',   position: [20.4100, -99.9450], pm25: 110, pm10: 160, o3: 70, status: 'CRITICO', type: 'empresa' },
-  { id: 5, name: 'Sensor Colonia Reforma',        position: [20.3950, -99.9620], pm25: 38, pm10: 55, o3: 35, status: 'BUENO',    type: 'sensor' },
-  { id: 6, name: 'Fábrica Textil San Juan',       position: [20.3750, -99.9480], pm25: 72, pm10: 105, o3: 48, status: 'ALTO',    type: 'empresa' },
-  { id: 7, name: 'Sensor Boulevard Constituyentes', position: [20.3920, -99.9700], pm25: 55, pm10: 85, o3: 42, status: 'MODERADO', type: 'sensor' },
-  { id: 8, name: 'Zona Comercial Sur',            position: [20.3700, -99.9580], pm25: 42, pm10: 65, o3: 38, status: 'MODERADO', type: 'sensor' },
-  { id: 9, name: 'Recicladora Industrial',        position: [20.4200, -99.9350], pm25: 88, pm10: 130, o3: 60, status: 'ALTO',    type: 'empresa' },
-  { id: 10, name: 'Sensor Zona Residencial',      position: [20.3850, -99.9800], pm25: 20, pm10: 35, o3: 22, status: 'BUENO',    type: 'sensor' },
-  { id: 11, name: 'Sensor Mercado Municipal',     position: [20.3890, -99.9530], pm25: 60, pm10: 90, o3: 45, status: 'MODERADO', type: 'sensor' },
-  { id: 12, name: 'Planta Cementera',             position: [20.4300, -99.9200], pm25: 125, pm10: 185, o3: 80, status: 'CRITICO', type: 'empresa' },
-]
+import { STATUS_CONFIG, SENSORS_DATA, createCustomIcon, SensorPopup } from '../components/map/MapComponents'
 
 // Datos para heatmap [lat, lng, intensidad]
 const HEATMAP_POINTS = SENSORS_DATA.map(s => [
@@ -58,52 +43,6 @@ const TILE_STYLES = {
   },
 }
 
-// =====================================================
-// COLORES POR ESTADO
-// =====================================================
-const STATUS_CONFIG = {
-  BUENO:    { color: '#10b981', bg: 'bg-green-100',  text: 'text-green-700',  label: '🟢 Bueno',    hex: '#10b981' },
-  MODERADO: { color: '#f59e0b', bg: 'bg-yellow-100', text: 'text-yellow-700', label: '🟡 Moderado', hex: '#f59e0b' },
-  ALTO:     { color: '#ef4444', bg: 'bg-red-100',    text: 'text-red-700',    label: '🔴 Alto',     hex: '#ef4444' },
-  CRITICO:  { color: '#7f1d1d', bg: 'bg-red-200',    text: 'text-red-900',    label: '⚫ Crítico',  hex: '#7f1d1d' },
-}
-
-// =====================================================
-// CREAR MARCADORES PERSONALIZADOS SVG
-// =====================================================
-function createCustomIcon(status, type) {
-  const color = STATUS_CONFIG[status]?.color || '#6b7280'
-  const isCompany = type === 'empresa'
-
-  const inner = isCompany
-    ? `<rect x="11" y="10" width="10" height="12" rx="1" fill="white"/>
-       <rect x="13" y="12" width="2" height="3" rx="0.5" fill="${color}"/>
-       <rect x="17" y="12" width="2" height="3" rx="0.5" fill="${color}"/>
-       <rect x="13" y="16" width="6" height="4" rx="0.5" fill="${color}"/>`
-    : `<circle cx="16" cy="16" r="6" fill="white"/>
-       <circle cx="16" cy="16" r="3.5" fill="${color}"/>
-       <circle cx="16" cy="16" r="1.5" fill="white"/>`
-
-  const svg = `
-    <svg width="32" height="44" viewBox="0 0 32 44" xmlns="http://www.w3.org/2000/svg">
-      <filter id="s">
-        <feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity="0.25"/>
-      </filter>
-      <path d="M16 2C8.268 2 2 8.268 2 16c0 10 14 26 14 26S30 26 30 16C30 8.268 23.732 2 16 2z"
-            fill="${color}" filter="url(#s)"/>
-      <path d="M16 4C9.373 4 4 9.373 4 16c0 9 12 23 12 23S28 25 28 16C28 9.373 22.627 4 16 4z"
-            fill="${color}" opacity="0.85"/>
-      ${inner}
-    </svg>`
-
-  return L.divIcon({
-    className: '',
-    html: svg,
-    iconSize: [32, 44],
-    iconAnchor: [16, 44],
-    popupAnchor: [0, -46],
-  })
-}
 
 // =====================================================
 // CREAR ICONO DE CLUSTER PERSONALIZADO
@@ -119,11 +58,10 @@ function createClusterIcon(cluster) {
     if (s && statusCounts[s] !== undefined) statusCounts[s]++
   })
 
-  let dominantColor = '#009985'
-  if (statusCounts.CRITICO > 0)     dominantColor = '#7f1d1d'
-  else if (statusCounts.ALTO > 0)   dominantColor = '#ef4444'
-  else if (statusCounts.MODERADO > 0) dominantColor = '#f59e0b'
-  else dominantColor = '#10b981'
+  let dominantColor = STATUS_CONFIG.BUENO.color
+  if (statusCounts.CRITICO > 0)       dominantColor = STATUS_CONFIG.CRITICO.color
+  else if (statusCounts.ALTO > 0)     dominantColor = STATUS_CONFIG.ALTO.color
+  else if (statusCounts.MODERADO > 0) dominantColor = STATUS_CONFIG.MODERADO.color
 
   const size = count < 5 ? 40 : count < 10 ? 50 : 60
 
@@ -188,10 +126,10 @@ function HeatmapLayer({ points, visible }) {
         maxZoom: 17,
         max: 1.0,
         gradient: {
-          0.0: '#10b981',  // verde - bueno
-          0.4: '#f59e0b',  // amarillo - moderado
-          0.7: '#ef4444',  // rojo - alto
-          1.0: '#7f1d1d',  // rojo oscuro - crítico
+          0.0: STATUS_CONFIG.BUENO.color,
+          0.4: STATUS_CONFIG.MODERADO.color,
+          0.7: STATUS_CONFIG.ALTO.color,
+          1.0: STATUS_CONFIG.CRITICO.color,
         },
       }).addTo(map)
     })
@@ -207,55 +145,6 @@ function HeatmapLayer({ points, visible }) {
   return null
 }
 
-// =====================================================
-// POPUP PERSONALIZADO
-// =====================================================
-function SensorPopup({ sensor }) {
-  const cfg = STATUS_CONFIG[sensor.status]
-  return (
-    <div className="min-w-[220px] font-sans">
-      <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100">
-        <h3 className="font-bold text-dark text-sm leading-tight pr-2">
-          {sensor.name}
-        </h3>
-        <span className={`text-xs font-bold px-2 py-1 rounded-full whitespace-nowrap ${cfg.bg} ${cfg.text}`}>
-          {sensor.status}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2 mb-3">
-        {[
-          { label: 'PM2.5', value: sensor.pm25, unit: 'µg/m³', limit: 45 },
-          { label: 'PM10',  value: sensor.pm10, unit: 'µg/m³', limit: 75 },
-          { label: 'O₃',   value: sensor.o3,   unit: 'ppb',   limit: 95 },
-        ].map(item => {
-          const pct = Math.min((item.value / item.limit) * 100, 100)
-          const barColor = pct > 100 ? '#7f1d1d' : pct > 80 ? '#ef4444' : pct > 60 ? '#f59e0b' : '#10b981'
-          return (
-            <div key={item.label} className="text-center">
-              <div className="text-lg font-extrabold" style={{ color: barColor }}>
-                {item.value}
-              </div>
-              <div className="text-xs text-gray-500">{item.label}</div>
-              <div className="text-xs text-gray-400">{item.unit}</div>
-              <div className="mt-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all"
-                  style={{ width: `${pct}%`, backgroundColor: barColor }}
-                />
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      <div className="text-xs text-gray-400 flex items-center gap-1">
-        <span>🕒</span>
-        <span>Actualizado hace 5 min</span>
-      </div>
-    </div>
-  )
-}
 
 // =====================================================
 // COMPONENTE PRINCIPAL
@@ -289,7 +178,7 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-gray-50">
       <Header />
 
-      <main className="pt-20">
+      <main>
         <div className="container-custom py-6">
 
           {/* Encabezado */}
@@ -302,20 +191,20 @@ export default function DashboardPage() {
                 San Juan del Río, Querétaro — Actualización en tiempo real
               </p>
             </div>
-            <div className="flex items-center gap-2 text-xs bg-green-50 text-green-700 px-3 py-2 rounded-full border border-green-200">
-              <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+            <div className="flex items-center gap-2 text-xs bg-light/20 text-dark px-3 py-2 rounded-full border border-light">
+              <span className="w-2 h-2 bg-light rounded-full animate-pulse"></span>
               Sistema Activo — {SENSORS_DATA.length} sensores en línea
             </div>
           </div>
 
           {/* Tarjetas de métricas */}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mb-6">
             {[
-              { label: 'Total Sensores', value: stats.total,    color: 'text-primary',    bg: 'bg-primary/10' },
-              { label: 'Bueno',          value: stats.bueno,    color: 'text-green-600',  bg: 'bg-green-50' },
-              { label: 'Moderado',       value: stats.moderado, color: 'text-yellow-600', bg: 'bg-yellow-50' },
-              { label: 'Alto',           value: stats.alto,     color: 'text-red-600',    bg: 'bg-red-50' },
-              { label: 'Crítico',        value: stats.critico,  color: 'text-red-900',    bg: 'bg-red-100' },
+              { label: 'Total Sensores', value: stats.total,    color: 'text-primary',               bg: 'bg-primary/10' },
+              { label: 'Bueno',          value: stats.bueno,    color: STATUS_CONFIG.BUENO.text,    bg: STATUS_CONFIG.BUENO.bg },
+              { label: 'Moderado',       value: stats.moderado, color: STATUS_CONFIG.MODERADO.text, bg: STATUS_CONFIG.MODERADO.bg },
+              { label: 'Alto',           value: stats.alto,     color: STATUS_CONFIG.ALTO.text,     bg: STATUS_CONFIG.ALTO.bg },
+              { label: 'Crítico',        value: stats.critico,  color: STATUS_CONFIG.CRITICO.text,  bg: STATUS_CONFIG.CRITICO.bg },
             ].map(card => (
               <div key={card.label} className={`${card.bg} rounded-lg p-4 text-center border border-white shadow-sm`}>
                 <div className={`text-3xl font-extrabold ${card.color}`}>{card.value}</div>
@@ -333,7 +222,8 @@ export default function DashboardPage() {
               {/* Estilo del mapa */}
               <div className="bg-white rounded-lg shadow-sm p-5">
                 <h3 className="font-bold text-dark mb-3 flex items-center gap-2">
-                  🗺️ Estilo del Mapa
+                  <Map className="w-4 h-4 text-primary" aria-hidden="true" />
+                  Estilo del Mapa
                 </h3>
                 <div className="space-y-2">
                   {Object.entries(TILE_STYLES).map(([key, val]) => (
@@ -357,70 +247,81 @@ export default function DashboardPage() {
               {/* Capas */}
               <div className="bg-white rounded-lg shadow-sm p-5">
                 <h3 className="font-bold text-dark mb-3 flex items-center gap-2">
-                  🔲 Capas del Mapa
+                  <Layers className="w-4 h-4 text-primary" aria-hidden="true" />
+                  Capas del Mapa
                 </h3>
                 <div className="space-y-3">
-                  <label className="flex items-center justify-between cursor-pointer">
+                  <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-gray-700">Clusters</span>
-                    <div
+                    <button
+                      role="switch"
+                      aria-checked={showClusters}
+                      aria-label="Activar clusters"
                       onClick={() => setShowClusters(!showClusters)}
-                      className={`w-11 h-6 rounded-full transition-colors cursor-pointer relative ${showClusters ? 'bg-primary' : 'bg-gray-300'}`}
+                      className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 ${showClusters ? 'bg-primary' : 'bg-gray-300'}`}
                     >
                       <div className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-transform ${showClusters ? 'translate-x-6' : 'translate-x-1'}`} />
-                    </div>
-                  </label>
-                  <label className="flex items-center justify-between cursor-pointer">
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-gray-700">Heatmap</span>
-                    <div
+                    <button
+                      role="switch"
+                      aria-checked={showHeatmap}
+                      aria-label="Activar heatmap"
                       onClick={() => setShowHeatmap(!showHeatmap)}
-                      className={`w-11 h-6 rounded-full transition-colors cursor-pointer relative ${showHeatmap ? 'bg-primary' : 'bg-gray-300'}`}
+                      className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 ${showHeatmap ? 'bg-primary' : 'bg-gray-300'}`}
                     >
                       <div className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-transform ${showHeatmap ? 'translate-x-6' : 'translate-x-1'}`} />
-                    </div>
-                  </label>
+                    </button>
+                  </div>
                 </div>
               </div>
 
               {/* Filtros */}
               <div className="bg-white rounded-lg shadow-sm p-5">
                 <h3 className="font-bold text-dark mb-3 flex items-center gap-2">
-                  🔍 Filtros
+                  <Filter className="w-4 h-4 text-primary" aria-hidden="true" />
+                  Filtros
                 </h3>
 
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide">
+                    <label htmlFor="filter-status" className="block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide">
                       Nivel de Riesgo
                     </label>
                     <select
+                      id="filter-status"
                       value={filterStatus}
                       onChange={e => setFilterStatus(e.target.value)}
                       className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                     >
                       <option value="TODOS">Todos los niveles</option>
-                      <option value="BUENO">🟢 Bueno</option>
-                      <option value="MODERADO">🟡 Moderado</option>
-                      <option value="ALTO">🔴 Alto</option>
-                      <option value="CRITICO">⚫ Crítico</option>
+                      <option value="BUENO">Bueno</option>
+                      <option value="MODERADO">Moderado</option>
+                      <option value="ALTO">Alto</option>
+                      <option value="CRITICO">Crítico</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide">
+                    <label htmlFor="filter-type" className="block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide">
                       Tipo de Punto
                     </label>
                     <select
+                      id="filter-type"
                       value={filterType}
                       onChange={e => setFilterType(e.target.value)}
                       className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                     >
                       <option value="TODOS">Todos los tipos</option>
-                      <option value="sensor">📍 Sensores</option>
-                      <option value="empresa">🏭 Empresas</option>
+                      <option value="sensor">Sensores</option>
+                      <option value="empresa">Empresas</option>
                     </select>
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => { setFilterStatus('TODOS'); setFilterType('TODOS') }}
                     className="w-full text-xs text-primary hover:text-dark font-semibold py-1 transition-colors"
                   >
@@ -432,7 +333,8 @@ export default function DashboardPage() {
               {/* Leyenda */}
               <div className="bg-white rounded-lg shadow-sm p-5">
                 <h3 className="font-bold text-dark mb-3 flex items-center gap-2">
-                  🏷️ Leyenda
+                  <Tag className="w-4 h-4 text-primary" aria-hidden="true" />
+                  Leyenda
                 </h3>
                 <div className="space-y-2">
                   {Object.entries(STATUS_CONFIG).map(([key, val]) => (
@@ -443,11 +345,11 @@ export default function DashboardPage() {
                   ))}
                   <div className="pt-2 mt-2 border-t border-gray-100 space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-base">📍</span>
+                      <MapPin className="w-4 h-4 text-dark/60" aria-hidden="true" />
                       <span className="text-xs text-gray-600">Sensor ambiental</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-base">🏭</span>
+                      <Factory className="w-4 h-4 text-dark/60" aria-hidden="true" />
                       <span className="text-xs text-gray-600">Empresa contaminante</span>
                     </div>
                   </div>
@@ -460,7 +362,7 @@ export default function DashboardPage() {
 
               {/* MAPA PRINCIPAL */}
               <div className="bg-white rounded-xl shadow-md overflow-hidden">
-                <div style={{ height: '520px' }}>
+                <div className="h-[320px] sm:h-[420px] lg:h-[520px]">
                   <MapContainer
                     center={[20.3880, -99.9574]}
                     zoom={12}
@@ -542,8 +444,11 @@ export default function DashboardPage() {
                       <h3 className="text-xl font-bold text-dark">
                         {selectedSensor.name}
                       </h3>
-                      <p className="text-sm text-gray-500 capitalize mt-0.5">
-                        {selectedSensor.type === 'empresa' ? '🏭 Empresa contaminante' : '📍 Sensor ambiental'}
+                      <p className="text-sm text-gray-500 mt-0.5 flex items-center gap-1">
+                        {selectedSensor.type === 'empresa'
+                          ? <><Factory className="w-4 h-4" aria-hidden="true" /> Empresa contaminante</>
+                          : <><MapPin className="w-4 h-4" aria-hidden="true" /> Sensor ambiental</>
+                        }
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -552,28 +457,29 @@ export default function DashboardPage() {
                       </span>
                       <button
                         onClick={() => setSelectedSensor(null)}
-                        className="text-gray-400 hover:text-gray-600 text-lg font-bold"
+                        className="text-gray-400 hover:text-gray-600"
+                        aria-label="Cerrar"
                       >
-                        ✕
+                        <X className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
 
                   {/* Métricas detalladas */}
-                  <div className="grid grid-cols-3 gap-4 mb-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
                     {[
-                      { label: 'PM2.5', value: selectedSensor.pm25, unit: 'µg/m³', limit: 45,  icon: '🌫️' },
-                      { label: 'PM10',  value: selectedSensor.pm10, unit: 'µg/m³', limit: 75,  icon: '💨' },
-                      { label: 'O₃',   value: selectedSensor.o3,   unit: 'ppb',   limit: 95,  icon: '☁️' },
+                      { label: 'PM2.5', value: selectedSensor.pm25, unit: 'µg/m³', limit: 45, icon: <Wind  className="w-6 h-6" aria-label="Partículas PM2.5" /> },
+                      { label: 'PM10',  value: selectedSensor.pm10, unit: 'µg/m³', limit: 75, icon: <Gauge className="w-6 h-6" aria-label="Partículas PM10" /> },
+                      { label: 'O₃',   value: selectedSensor.o3,   unit: 'ppb',   limit: 95, icon: <Cloud className="w-6 h-6" aria-label="Ozono troposférico" /> },
                     ].map(item => {
                       const pct = Math.min((item.value / item.limit) * 100, 100)
                       const statusColor =
-                        pct > 130 ? '#7f1d1d' :
-                        pct > 100 ? '#ef4444' :
-                        pct > 70  ? '#f59e0b' : '#10b981'
+                        pct > 100 ? STATUS_CONFIG.CRITICO.color :
+                        pct > 80  ? STATUS_CONFIG.ALTO.color :
+                        pct > 60  ? STATUS_CONFIG.MODERADO.color : STATUS_CONFIG.BUENO.color
                       return (
                         <div key={item.label} className="text-center bg-gray-50 rounded-lg p-4">
-                          <div className="text-2xl mb-1">{item.icon}</div>
+                          <div className="mb-1 flex justify-center" style={{ color: statusColor }}>{item.icon}</div>
                           <div className="text-2xl font-extrabold" style={{ color: statusColor }}>
                             {item.value}
                           </div>
@@ -594,11 +500,13 @@ export default function DashboardPage() {
                   </div>
 
                   <div className="flex gap-3">
-                    <button className="flex-1 py-2 px-4 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary-600 transition-colors">
-                      📊 Ver Historial Completo
+                    <button className="flex-1 py-2 px-4 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary-600 transition-colors flex items-center justify-center gap-2">
+                      <BarChart2 className="w-4 h-4" aria-hidden="true" />
+                      Ver Historial Completo
                     </button>
-                    <button className="flex-1 py-2 px-4 border border-primary text-primary rounded-lg text-sm font-semibold hover:bg-primary hover:text-white transition-colors">
-                      📄 Generar Reporte
+                    <button className="flex-1 py-2 px-4 border border-primary text-primary rounded-lg text-sm font-semibold hover:bg-primary hover:text-white transition-colors flex items-center justify-center gap-2">
+                      <FileText className="w-4 h-4" aria-hidden="true" />
+                      Generar Reporte
                     </button>
                   </div>
                 </div>

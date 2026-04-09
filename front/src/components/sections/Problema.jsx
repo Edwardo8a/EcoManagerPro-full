@@ -1,18 +1,25 @@
 import { motion } from 'framer-motion'
+import { Globe, Building2 } from 'lucide-react'
 import Card from '../Card'
+import imgContextoNacional from '../../assets/contexto-nacional.png'
+import imgSanJuan from '../../assets/san-juan-del-rio.png'
 
 const Problema = () => {
   const stats = [
     {
       title: 'Contexto Nacional',
-      image: '🏭',
+      icon: <Globe className="w-12 h-12 text-primary" aria-hidden="true" />,
+      image: imgContextoNacional,
+      imageAlt: 'Mapa de México mostrando zonas de contaminación del aire',
       description: 'México enfrenta niveles preocupantes de contaminación del aire, especialmente en zonas urbanas e industriales. La falta de datos precisos dificulta la implementación de políticas públicas efectivas.',
       stat: '38,000 muertes anuales',
       statDetail: 'relacionadas con la mala calidad del aire en el país según datos de la Organización Mundial de la Salud (2023)'
     },
     {
       title: 'Situación en San Juan del Río',
-      image: '🏙️',
+      icon: <Building2 className="w-12 h-12 text-primary" aria-hidden="true" />,
+      image: imgSanJuan,
+      imageAlt: 'Vista aérea de San Juan del Río con zonas industriales',
       description: 'El crecimiento industrial y urbano del municipio ha incrementado la necesidad de monitoreo ambiental continuo y sistemático.',
       stat: '297,804 habitantes',
       statDetail: 'potencialmente afectados por los niveles de contaminación atmosférica',
@@ -21,7 +28,7 @@ const Problema = () => {
   ]
 
   return (
-    <section id="problema" className="section bg-gray-50">
+    <section id="problema" className="section bg-white">
       <div className="container-custom">
         {/* Header */}
         <motion.div
@@ -34,8 +41,8 @@ const Problema = () => {
           <h2 className="text-display text-dark mb-4">
             El Problema Ambiental
           </h2>
-          <p className="text-lg text-gray-600 max-w-3xl mx-auto">
-            La contaminación atmosférica representa un desafío crítico para la salud pública 
+          <p className="text-lg text-dark/70 max-w-3xl mx-auto">
+            La contaminación atmosférica representa un desafío crítico para la salud pública
             y el medio ambiente de San Juan del Río
           </p>
         </motion.div>
@@ -44,26 +51,26 @@ const Problema = () => {
         <div className="grid md:grid-cols-2 gap-8">
           {stats.map((item, index) => (
             <Card key={index} className="border-l-4 border-primary">
-              {/* Image Placeholder */}
-              <div className="mb-6 aspect-video bg-gray-100 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300">
-                <div className="text-center">
-                  <div className="text-6xl mb-2">{item.image}</div>
-                  <p className="text-sm text-gray-500">
-                    Imagen: {item.title}
-                  </p>
-                </div>
+              {/* Imagen real del asset */}
+              <div className="mb-6 aspect-video bg-gray-100 rounded-lg overflow-hidden">
+                <img
+                  src={item.image}
+                  alt={item.imageAlt}
+                  className="w-full h-full object-cover"
+                  loading="lazy"
+                />
               </div>
 
-              <h3 className="text-2xl font-bold text-dark mb-4">
+              <h3 className="text-heading text-dark mb-4">
                 {item.title}
               </h3>
               
-              <p className="text-gray-600 mb-6">
+              <p className="text-dark/70 mb-6">
                 {item.description}
               </p>
 
               <div className="bg-gradient-brand text-white px-6 py-4 rounded-lg mb-4">
-                <div className="text-3xl font-extrabold mb-1">
+                <div className="text-2xl sm:text-3xl font-extrabold mb-1 break-words">
                   {item.stat}
                 </div>
                 <p className="text-white/90 text-sm">
@@ -72,10 +79,10 @@ const Problema = () => {
               </div>
 
               {item.problem && (
-                <div className="mt-6 pt-6 border-t border-gray-200">
+                <div className="mt-6 pt-6 border-t border-dark/20">
                   <p className="text-sm">
                     <span className="font-bold text-dark">Problemática actual: </span>
-                    <span className="text-gray-600">{item.problem}</span>
+                    <span className="text-dark/70">{item.problem}</span>
                   </p>
                 </div>
               )}

@@ -1,6 +1,18 @@
 // src/pages/DenunciaPage.jsx
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Megaphone,
+  ClipboardList,
+  Search,
+  MapPin,
+  RefreshCw,
+  AlertTriangle,
+  CheckCircle2,
+  Lock,
+  X,
+  FileText,
+} from 'lucide-react';
 import Header from '../components/sections/Header';
 import Footer from '../components/sections/Footer';
 import { denunciaService } from '../services/denunciaService';
@@ -16,17 +28,18 @@ const TIPOS_DENUNCIA = [
   'Otro',
 ];
 
-// Niveles de urgencia
+// Niveles de urgencia — sin emojis, con punto de color semántico
 const URGENCIAS = [
-  { value: 'baja', label: '🟢 Baja', color: 'bg-green-100 text-green-700' },
-  { value: 'media', label: '🟡 Media', color: 'bg-yellow-100 text-yellow-700' },
-  { value: 'alta', label: '🟠 Alta', color: 'bg-orange-100 text-orange-700' },
-  { value: 'critica', label: '🔴 Crítica', color: 'bg-red-100 text-red-700' },
+  { value: 'baja',    label: 'Baja',    dotColor: 'bg-green-500',  color: 'bg-green-100 text-green-700' },
+  { value: 'media',   label: 'Media',   dotColor: 'bg-yellow-500', color: 'bg-yellow-100 text-yellow-700' },
+  { value: 'alta',    label: 'Alta',    dotColor: 'bg-orange-500', color: 'bg-orange-100 text-orange-700' },
+  { value: 'critica', label: 'Crítica', dotColor: 'bg-red-500',    color: 'bg-red-100 text-red-700' },
 ];
 
 export default function DenunciaPage() {
   const [step, setStep] = useState(1); // 1: formulario, 2: confirmación, 3: seguimiento
   const [loading, setLoading] = useState(false);
+  const [geoLoading, setGeoLoading] = useState(false);
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [successData, setSuccessData] = useState(null);
@@ -44,15 +57,14 @@ export default function DenunciaPage() {
     urgencia: 'media',
     contacto: '',
     coordenadas: null,
-    // Captcha
     _captchaA: 0,
     _captchaB: 0,
     _captcha: '',
     _hp: '', // honeypot (debe quedar vacío)
   });
 
-  // Generar nuevo captcha al montar el componente
-  useState(() => {
+  // Generar captcha al montar el componente
+  useEffect(() => {
     const { a, b } = denunciaService.generateCaptcha();
     setFormData(prev => ({ ...prev, _captchaA: a, _captchaB: b }));
   }, []);
@@ -60,11 +72,11 @@ export default function DenunciaPage() {
   // Obtener ubicación actual
   const getCurrentLocation = () => {
     if (!navigator.geolocation) {
-      alert('Tu navegador no soporta geolocalización');
+      setError('Tu navegador no soporta geolocalización');
       return;
     }
 
-    setLoading(true);
+    setGeoLoading(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setFormData(prev => ({
@@ -74,12 +86,11 @@ export default function DenunciaPage() {
             lng: position.coords.longitude,
           },
         }));
-        setLoading(false);
+        setGeoLoading(false);
       },
-      (error) => {
-        console.error('Error obteniendo ubicación:', error);
-        alert('No se pudo obtener tu ubicación. Puedes ingresarla manualmente.');
-        setLoading(false);
+      () => {
+        setError('No se pudo obtener tu ubicación. Puedes ingresarla manualmente.');
+        setGeoLoading(false);
       }
     );
   };
@@ -88,10 +99,10 @@ export default function DenunciaPage() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
-    // Limpiar error del campo cuando el usuario escribe
     if (fieldErrors[name]) {
       setFieldErrors(prev => ({ ...prev, [name]: null }));
     }
+    if (error) setError(null);
   };
 
   // Refrescar captcha
@@ -115,11 +126,10 @@ export default function DenunciaPage() {
       if (err.fieldErrors) {
         setFieldErrors(err.fieldErrors);
       } else {
-        setError(err.error || 'Error al enviar la denuncia');
+        setError(err.error || err.message || 'Error al enviar la denuncia');
       }
     } finally {
       setLoading(false);
-      // Regenerar captcha después de cada intento
       refreshCaptcha();
     }
   };
@@ -138,7 +148,7 @@ export default function DenunciaPage() {
       const response = await denunciaService.obtenerDenuncia(seguimientoId.trim());
       setDenunciaEncontrada(response.denuncia);
     } catch (err) {
-      setError(err.error || 'Error al buscar la denuncia');
+      setError(err.error || err.message || 'Error al buscar la denuncia');
       setDenunciaEncontrada(null);
     } finally {
       setBuscandoDenuncia(false);
@@ -153,45 +163,54 @@ export default function DenunciaPage() {
     });
   };
 
-  // Obtener color según estado
+  // Color del badge según estado
   const getEstadoColor = (estado) => {
     const colores = {
-      nueva: 'bg-blue-100 text-blue-700',
+      nueva:      'bg-blue-100 text-blue-700',
       en_proceso: 'bg-yellow-100 text-yellow-700',
-      atendida: 'bg-green-100 text-green-700',
-      cerrada: 'bg-gray-100 text-gray-700',
-      rechazada: 'bg-red-100 text-red-700',
+      atendida:   'bg-green-100 text-green-700',
+      cerrada:    'bg-gray-100 text-gray-700',
+      rechazada:  'bg-red-100 text-red-700',
     };
     return colores[estado] || 'bg-gray-100 text-gray-700';
   };
 
-  // Formatear estado para mostrar
-  const formatEstado = (estado) => {
-    const estados = {
-      nueva: '🆕 Nueva',
-      en_proceso: '⚙️ En proceso',
-      atendida: '✅ Atendida',
-      cerrada: '🔒 Cerrada',
-      rechazada: '❌ Rechazada',
+  // Icono del estado — reemplaza los emojis de formatEstado
+  const EstadoIcon = ({ estado }) => {
+    const map = {
+      nueva:      <FileText className="w-3 h-3 inline mr-1" aria-hidden="true" />,
+      en_proceso: <RefreshCw className="w-3 h-3 inline mr-1" aria-hidden="true" />,
+      atendida:   <CheckCircle2 className="w-3 h-3 inline mr-1" aria-hidden="true" />,
+      cerrada:    <Lock className="w-3 h-3 inline mr-1" aria-hidden="true" />,
+      rechazada:  <X className="w-3 h-3 inline mr-1" aria-hidden="true" />,
     };
-    return estados[estado] || estado;
+    const labels = {
+      nueva: 'Nueva', en_proceso: 'En proceso', atendida: 'Atendida',
+      cerrada: 'Cerrada', rechazada: 'Rechazada',
+    };
+    return (
+      <span className={`px-3 py-1 rounded-full text-sm font-semibold ${getEstadoColor(estado)}`}>
+        {map[estado] || null}{labels[estado] || estado}
+      </span>
+    );
   };
 
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
 
-      <main className="pt-20">
+      <main>
         <div className="container-custom py-8 max-w-4xl">
-          
+
           {/* Encabezado */}
           <motion.div
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             className="mb-8"
           >
-            <h1 className="text-3xl font-extrabold text-dark mb-2">
-              📢 Sistema de Denuncias Ambientales
+            <h1 className="text-3xl font-extrabold text-dark mb-2 flex items-center gap-3">
+              <Megaphone className="w-8 h-8 text-primary" aria-hidden="true" />
+              Sistema de Denuncias Ambientales
             </h1>
             <p className="text-gray-600">
               Reporta problemas ambientales en San Juan del Río. Tu denuncia será atendida por las autoridades correspondientes.
@@ -232,13 +251,15 @@ export default function DenunciaPage() {
                 exit={{ opacity: 0, x: 20 }}
                 className="bg-white rounded-2xl shadow-brand-md p-6 md:p-8"
               >
-                <h2 className="text-xl font-bold text-dark mb-6">
-                  📝 Registrar nueva denuncia
+                <h2 className="text-xl font-bold text-dark mb-6 flex items-center gap-2">
+                  <ClipboardList className="w-5 h-5 text-primary" aria-hidden="true" />
+                  Registrar nueva denuncia
                 </h2>
 
                 {error && (
-                  <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-                    ⚠️ {error}
+                  <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-600 flex items-start gap-2">
+                    <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{error}</span>
                   </div>
                 )}
 
@@ -256,10 +277,11 @@ export default function DenunciaPage() {
 
                   {/* Tipo de denuncia */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    <label htmlFor="tipo" className="block text-sm font-semibold text-gray-700 mb-1">
                       Tipo de daño ambiental <span className="text-red-500">*</span>
                     </label>
                     <select
+                      id="tipo"
                       name="tipo"
                       value={formData.tipo}
                       onChange={handleChange}
@@ -280,10 +302,11 @@ export default function DenunciaPage() {
 
                   {/* Descripción */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    <label htmlFor="descripcion" className="block text-sm font-semibold text-gray-700 mb-1">
                       Descripción <span className="text-red-500">*</span>
                     </label>
                     <textarea
+                      id="descripcion"
                       name="descripcion"
                       value={formData.descripcion}
                       onChange={handleChange}
@@ -301,11 +324,12 @@ export default function DenunciaPage() {
 
                   {/* Ubicación */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    <label htmlFor="ubicacion" className="block text-sm font-semibold text-gray-700 mb-1">
                       Ubicación <span className="text-red-500">*</span>
                     </label>
                     <div className="flex gap-2">
                       <input
+                        id="ubicacion"
                         type="text"
                         name="ubicacion"
                         value={formData.ubicacion}
@@ -319,29 +343,32 @@ export default function DenunciaPage() {
                       <button
                         type="button"
                         onClick={getCurrentLocation}
-                        disabled={loading}
-                        className="px-4 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50"
+                        disabled={geoLoading}
+                        className="px-4 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50 flex items-center gap-1"
                         title="Usar mi ubicación actual"
+                        aria-label="Obtener ubicación actual"
                       >
-                        📍
+                        <MapPin className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                     {fieldErrors.ubicacion && (
                       <p className="mt-1 text-sm text-red-600">{fieldErrors.ubicacion}</p>
                     )}
                     {formData.coordenadas && (
-                      <p className="mt-1 text-xs text-gray-500">
-                        📌 Coordenadas: {formData.coordenadas.lat.toFixed(6)}, {formData.coordenadas.lng.toFixed(6)}
+                      <p className="mt-1 text-xs text-gray-500 flex items-center gap-1">
+                        <MapPin className="w-3 h-3" aria-hidden="true" />
+                        Coordenadas: {formData.coordenadas.lat.toFixed(6)}, {formData.coordenadas.lng.toFixed(6)}
                       </p>
                     )}
                   </div>
 
                   {/* Fecha y hora del incidente */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    <label htmlFor="fechaHora" className="block text-sm font-semibold text-gray-700 mb-1">
                       Fecha y hora del incidente
                     </label>
                     <input
+                      id="fechaHora"
                       type="datetime-local"
                       name="fechaHora"
                       value={formData.fechaHora}
@@ -352,10 +379,11 @@ export default function DenunciaPage() {
 
                   {/* Responsable (opcional) */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    <label htmlFor="responsable" className="block text-sm font-semibold text-gray-700 mb-1">
                       ¿Conoces al responsable? (opcional)
                     </label>
                     <input
+                      id="responsable"
                       type="text"
                       name="responsable"
                       value={formData.responsable}
@@ -367,17 +395,17 @@ export default function DenunciaPage() {
 
                   {/* Urgencia */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    <p className="block text-sm font-semibold text-gray-700 mb-1">
                       Nivel de urgencia
-                    </label>
+                    </p>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                       {URGENCIAS.map(u => (
                         <label
                           key={u.value}
                           className={`
-                            flex items-center justify-center p-3 rounded-lg border-2 cursor-pointer transition-all
-                            ${formData.urgencia === u.value 
-                              ? 'border-primary bg-primary/5' 
+                            flex items-center justify-center gap-2 p-3 rounded-lg border-2 cursor-pointer transition-all
+                            ${formData.urgencia === u.value
+                              ? 'border-primary bg-primary/5'
                               : 'border-gray-200 hover:border-primary/30'
                             }
                           `}
@@ -390,6 +418,8 @@ export default function DenunciaPage() {
                             onChange={handleChange}
                             className="hidden"
                           />
+                          {/* Punto de color semántico en lugar de emoji */}
+                          <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${u.dotColor}`} aria-hidden="true" />
                           <span className={`text-sm font-semibold ${u.color.split(' ')[1]}`}>
                             {u.label}
                           </span>
@@ -400,10 +430,11 @@ export default function DenunciaPage() {
 
                   {/* Contacto */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    <label htmlFor="contacto" className="block text-sm font-semibold text-gray-700 mb-1">
                       Teléfono de contacto (opcional)
                     </label>
                     <input
+                      id="contacto"
                       type="tel"
                       name="contacto"
                       value={formData.contacto}
@@ -436,6 +467,7 @@ export default function DenunciaPage() {
                         value={formData._captcha}
                         onChange={handleChange}
                         required
+                        aria-label="Resultado de la suma"
                         className={`w-24 border rounded-lg px-3 py-2 text-center focus:outline-none focus:ring-2 focus:ring-primary/30 ${
                           fieldErrors.captcha ? 'border-red-500' : 'border-gray-300'
                         }`}
@@ -445,8 +477,9 @@ export default function DenunciaPage() {
                         onClick={refreshCaptcha}
                         className="p-2 text-gray-500 hover:text-primary transition-colors"
                         title="Nuevos números"
+                        aria-label="Generar nuevos números"
                       >
-                        🔄
+                        <RefreshCw className="w-5 h-5" aria-hidden="true" />
                       </button>
                     </div>
                     {fieldErrors.captcha && (
@@ -495,7 +528,7 @@ export default function DenunciaPage() {
                 className="bg-white rounded-2xl shadow-brand-md p-8 text-center"
               >
                 <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                  <span className="text-4xl">✅</span>
+                  <CheckCircle2 className="w-10 h-10 text-green-600" aria-hidden="true" />
                 </div>
 
                 <h2 className="text-2xl font-bold text-dark mb-2">
@@ -564,13 +597,15 @@ export default function DenunciaPage() {
               >
                 {/* Buscador de denuncia */}
                 <div className="bg-white rounded-2xl shadow-brand-md p-6">
-                  <h2 className="text-xl font-bold text-dark mb-4">
-                    🔍 Seguimiento de denuncia
+                  <h2 className="text-xl font-bold text-dark mb-4 flex items-center gap-2">
+                    <Search className="w-5 h-5 text-primary" aria-hidden="true" />
+                    Seguimiento de denuncia
                   </h2>
 
                   {error && (
-                    <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
-                      ⚠️ {error}
+                    <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{error}</span>
                     </div>
                   )}
 
@@ -581,6 +616,7 @@ export default function DenunciaPage() {
                       onChange={(e) => setSeguimientoId(e.target.value.toUpperCase())}
                       placeholder="Ej: ECO-202602-XXXXXX"
                       className="flex-1 border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary/30 font-mono"
+                      aria-label="ID de seguimiento"
                     />
                     <button
                       onClick={buscarDenuncia}
@@ -613,9 +649,7 @@ export default function DenunciaPage() {
                       <h3 className="text-lg font-bold text-dark">
                         Detalles de la denuncia
                       </h3>
-                      <span className={`px-3 py-1 rounded-full text-sm font-semibold ${getEstadoColor(denunciaEncontrada.estado)}`}>
-                        {formatEstado(denunciaEncontrada.estado)}
-                      </span>
+                      <EstadoIcon estado={denunciaEncontrada.estado} />
                     </div>
 
                     <div className="grid gap-4">
@@ -638,8 +672,9 @@ export default function DenunciaPage() {
                         <p className="text-xs text-gray-500">Ubicación</p>
                         <p className="text-gray-700">{denunciaEncontrada.ubicacion}</p>
                         {denunciaEncontrada.coordenadas && (
-                          <p className="text-xs text-gray-500 mt-1">
-                            📍 {denunciaEncontrada.coordenadas.lat}, {denunciaEncontrada.coordenadas.lng}
+                          <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+                            <MapPin className="w-3 h-3" aria-hidden="true" />
+                            {denunciaEncontrada.coordenadas.lat}, {denunciaEncontrada.coordenadas.lng}
                           </p>
                         )}
                       </div>

@@ -310,7 +310,7 @@ export default function SearchPage() {
     <div className="min-h-screen bg-gray-50">
       <Header />
 
-      <main className="pt-20">
+      <main>
         <div className="container-custom py-8 max-w-5xl">
 
           {/* ENCABEZADO */}
