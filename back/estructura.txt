@@ -1,0 +1,59 @@
+📦back
+ ┣ 📂src
+ ┃ ┣ 📂config
+ ┃ ┃ ┗ 📜database.js
+ ┃ ┣ 📂controllers
+ ┃ ┃ ┣ 📜alertasController.js
+ ┃ ┃ ┣ 📜authController.js
+ ┃ ┃ ┣ 📜chatbotController.js
+ ┃ ┃ ┣ 📜contaminanteController.js
+ ┃ ┃ ┣ 📜dashboardController.js
+ ┃ ┃ ┣ 📜denunciaController.js
+ ┃ ┃ ┣ 📜empresaController.js
+ ┃ ┃ ┣ 📜medicionController.js
+ ┃ ┃ ┣ 📜searchController.js
+ ┃ ┃ ┣ 📜sensorController.js
+ ┃ ┃ ┣ 📜usuarioController.js
+ ┃ ┃ ┗ 📜zonaController.js
+ ┃ ┣ 📂middlewares
+ ┃ ┃ ┣ 📜authMiddleware.js
+ ┃ ┃ ┣ 📜denunciaMiddleware.js
+ ┃ ┃ ┣ 📜roleMiddleware.js
+ ┃ ┃ ┣ 📜timingMiddleware.js
+ ┃ ┃ ┗ 📜validationMiddleware.js
+ ┃ ┣ 📂models
+ ┃ ┃ ┣ 📜AlertasModel.js
+ ┃ ┃ ┣ 📜ContaminanteModel.js
+ ┃ ┃ ┣ 📜denunciaConstants.js
+ ┃ ┃ ┣ 📜denunciaModel.js
+ ┃ ┃ ┣ 📜EmpresaModel.js
+ ┃ ┃ ┣ 📜MedicionModel.js
+ ┃ ┃ ┣ 📜SensorModel.js
+ ┃ ┃ ┣ 📜SesionModel.js
+ ┃ ┃ ┣ 📜UsuarioModel.js
+ ┃ ┃ ┗ 📜ZonaModel.js
+ ┃ ┣ 📂routes
+ ┃ ┃ ┣ 📜alertasRoutes.js
+ ┃ ┃ ┣ 📜authRoutes.js
+ ┃ ┃ ┣ 📜chatbotRoutes.js
+ ┃ ┃ ┣ 📜contaminanteRoutes.js
+ ┃ ┃ ┣ 📜dashboardRoutes.js
+ ┃ ┃ ┣ 📜denunciaRoutes.js
+ ┃ ┃ ┣ 📜empresaRoutes.js
+ ┃ ┃ ┣ 📜index.js
+ ┃ ┃ ┣ 📜medicionRoutes.js
+ ┃ ┃ ┣ 📜searchRoutes.js
+ ┃ ┃ ┣ 📜sensorRoutes.js
+ ┃ ┃ ┣ 📜usuarioRoutes.js
+ ┃ ┃ ┗ 📜zonaRoutes.js
+ ┃ ┣ 📂utils
+ ┃ ┃ ┣ 📜hashUtils.js
+ ┃ ┃ ┗ 📜tokenUtils.js
+ ┃ ┗ 📜app.js
+ ┣ 📂scripts
+ ┃ ┣ 📜migrateDenuncias.js
+ ┃ ┗ 📜verifyIntegration.js
+ ┣ 📜.env
+ ┣ 📜package-lock.json
+ ┣ 📜package.json
+ ┗ 📜server.js

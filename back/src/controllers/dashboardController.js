@@ -1,10 +1,53 @@
+import { supabase } from '../config/database.js';  // 👈 IMPORTANTE: Agregar esta línea
 import { getAllSensores } from '../models/SensorModel.js';
-import { getUltimasMediciones, getMedicionesBySensor } from '../models/MedicionModel.js';
+import { getUltimasMediciones } from '../models/MedicionModel.js';
 import { getAllEmpresas } from '../models/EmpresaModel.js';
 import { getAllZonas } from '../models/ZonaModel.js';
 
+// Función auxiliar para obtener último valor por contaminante
+async function getUltimoValorContaminante(sensorId, contaminanteNombre) {
+  try {
+    // Primero obtener el ID del contaminante
+    const { data: contaminanteData, error: contaminanteError } = await supabase
+      .from('contaminantes')
+      .select('id')
+      .eq('nombre', contaminanteNombre)
+      .single();
+    
+    if (contaminanteError || !contaminanteData) {
+      return null;
+    }
+    
+    // Obtener la última medición
+    const { data, error } = await supabase
+      .from('mediciones')
+      .select('valor, fecha')
+      .eq('sensor_id', sensorId)
+      .eq('contaminante_id', contaminanteData.id)
+      .order('fecha', { ascending: false })
+      .limit(1);
+    
+    if (error || !data || data.length === 0) return null;
+    return data[0].valor;
+  } catch (error) {
+    console.error(`[getUltimoValorContaminante] Error para sensor ${sensorId}, contaminante ${contaminanteNombre}:`, error.message);
+    return null;
+  }
+}
+
+// Función para calcular status basado en PM2.5
+function calcularStatus(pm25) {
+  if (pm25 === null) return 'BUENO';
+  if (pm25 > 150) return 'CRITICO';
+  if (pm25 > 90) return 'ALTO';
+  if (pm25 > 45) return 'MODERADO';
+  return 'BUENO';
+}
+
 export const getDashboardData = async (req, res) => {
   try {
+    console.log('[dashboard] Obteniendo datos para el mapa...');
+    
     const [sensores, mediciones, empresas, zonas] = await Promise.all([
       getAllSensores(),
       getUltimasMediciones(500),
@@ -12,86 +55,113 @@ export const getDashboardData = async (req, res) => {
       getAllZonas(),
     ]);
 
-    // Procesar datos para el mapa
-    const markers = sensores.map(sensor => {
-      // Determinar nivel de riesgo basado en últimas mediciones
-      const ultimasMediciones = mediciones
-        .filter(m => m.sensor_id === sensor.id)
-        .slice(0, 5);
+    console.log(`[dashboard] Sensores: ${sensores.length}, Empresas: ${empresas.length}, Zonas: ${zonas.length}`);
+
+    // Procesar marcadores para el frontend
+    const markers = await Promise.all(sensores.map(async (sensor) => {
+      // Obtener últimos valores de contaminantes
+      const pm25 = await getUltimoValorContaminante(sensor.id, 'PM2.5');
+      const pm10 = await getUltimoValorContaminante(sensor.id, 'PM10');
+      const o3 = await getUltimoValorContaminante(sensor.id, 'O₃');
       
-      const pm25Mediciones = ultimasMediciones.filter(m => m.contaminante?.nombre === 'PM2.5');
-      const promedioPM25 = pm25Mediciones.length > 0
-        ? pm25Mediciones.reduce((acc, m) => acc + m.valor, 0) / pm25Mediciones.length
-        : 0;
-
-      let status = 'BUENO';
-      if (promedioPM25 > 45) status = 'MODERADO';
-      if (promedioPM25 > 90) status = 'ALTO';
-      if (promedioPM25 > 150) status = 'CRITICO';
-
+      const status = calcularStatus(pm25);
+      
+      // Extraer coordenadas de ubicación (PostGIS point)
+      let lat = 20.3880, lng = -99.9574; // Coordenadas por defecto (centro de SJR)
+      if (sensor.ubicacion && sensor.ubicacion.coordinates) {
+        lng = sensor.ubicacion.coordinates[0];
+        lat = sensor.ubicacion.coordinates[1];
+      }
+      
       return {
         id: sensor.id,
+        type: sensor.empresa_id ? 'empresa' : 'sensor',
+        status: status,
+        name: sensor.nombre || `Sensor ${sensor.codigo}`,
+        position: [lat, lng],
+        pm25: pm25 || 0,
+        pm10: pm10 || 0,
+        o3: o3 || 0,
+        empresa: sensor.empresa || null,
+        zona: sensor.zona || null,
         codigo: sensor.codigo,
-        nombre: `Sensor ${sensor.codigo}`,
-        ubicacion: sensor.ubicacion,
-        activo: sensor.activo,
-        empresa_id: sensor.empresa_id,
-        empresa: sensor.empresa,   // objeto { id, nombre } — el frontend usa empresa?.nombre
-        zona: sensor.zona,         // objeto { id, nombre } — el frontend usa zona?.nombre
-        status,
-        tipo: sensor.empresa_id ? 'empresa' : 'sensor',
-        // ✅ FIX: El frontend espera m.mediciones[] para determinarStatus() y el panel de detalles
-        mediciones: ultimasMediciones,
-        ultimaMedicion: ultimasMediciones[0] || null,
+        ultimaMedicion: mediciones.find(m => m.sensor_id === sensor.id) || null
       };
-    });
+    }));
 
-    // Estadísticas
+    // Calcular estadísticas
     const stats = {
-      totalSensores: sensores.length,
-      sensoresActivos: sensores.filter(s => s.activo).length,
-      totalEmpresas: empresas.length,
-      empresasActivas: empresas.filter(e => e.estatus === 'activa').length,
-      totalZonas: zonas.length,
-      ultimasMediciones: mediciones.slice(0, 10),
+      total: markers.length,
+      bueno: markers.filter(m => m.status === 'BUENO').length,
+      moderado: markers.filter(m => m.status === 'MODERADO').length,
+      alto: markers.filter(m => m.status === 'ALTO').length,
+      critico: markers.filter(m => m.status === 'CRITICO').length,
     };
+
+    // Formatear zonas para el frontend
+    const zonasFormateadas = zonas.map(z => ({
+      id: z.id,
+      nombre: z.nombre,
+      descripcion: z.descripcion
+    }));
+
+    console.log(`[dashboard] Stats: Total=${stats.total}, Bueno=${stats.bueno}, Moderado=${stats.moderado}, Alto=${stats.alto}, Critico=${stats.critico}`);
 
     res.json({
       markers,
       stats,
-      zonas,
+      zonas: zonasFormateadas,
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: error.message });
+    console.error('[getDashboardData] Error:', error);
+    res.status(500).json({ error: error.message, stack: error.stack });
   }
 };
 
 export const getSensorHistory = async (req, res) => {
   try {
     const { id } = req.params;
-    const { desde, hasta } = req.query;
+    const { desde, hasta, limit = 30 } = req.query;
     
-    // ✅ FIX: getMedicionesBySensor ahora está importado correctamente
-    const mediciones = await getMedicionesBySensor(id, desde, hasta);
+    let query = supabase
+      .from('mediciones')
+      .select(`
+        id,
+        valor,
+        fecha,
+        contaminante:contaminantes(id, nombre, unidad, limite_permitido)
+      `)
+      .eq('sensor_id', id)
+      .order('fecha', { ascending: false })
+      .limit(parseInt(limit));
+    
+    if (desde) query = query.gte('fecha', desde);
+    if (hasta) query = query.lte('fecha', hasta);
+    
+    const { data, error } = await query;
+    if (error) throw error;
     
     // Agrupar por contaminante
-    const porContaminante = mediciones.reduce((acc, m) => {
-      if (!acc[m.contaminante_id]) {
-        acc[m.contaminante_id] = {
+    const porContaminante = {};
+    for (const m of data) {
+      const nombre = m.contaminante?.nombre;
+      if (!nombre) continue;
+      
+      if (!porContaminante[nombre]) {
+        porContaminante[nombre] = {
           contaminante: m.contaminante,
-          mediciones: [],
+          mediciones: []
         };
       }
-      acc[m.contaminante_id].mediciones.push({
+      porContaminante[nombre].mediciones.push({
         fecha: m.fecha,
-        valor: m.valor,
+        valor: m.valor
       });
-      return acc;
-    }, {});
-
+    }
+    
     res.json(Object.values(porContaminante));
   } catch (error) {
+    console.error('[getSensorHistory] Error:', error);
     res.status(500).json({ error: error.message });
   }
 };

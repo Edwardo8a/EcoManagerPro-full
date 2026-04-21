@@ -1,20 +1,7 @@
 // front/src/services/sensorService.js
 import { API_ENDPOINTS, getAuthHeaders } from '../config/api';
 
-// ── Datos de demostración cuando el backend no está disponible ──
-const MOCK_DASHBOARD = {
-  markers: [],
-  stats: {
-    total: 0,
-    bueno: 0,
-    moderado: 0,
-    alto: 0,
-    critico: 0,
-  },
-  zonas: [],
-};
-
-const TIMEOUT_MS = 10000; // 10 segundos único timeout centralizado
+const TIMEOUT_MS = 10000; // 10 segundos
 
 const fetchWithTimeout = (url, options = {}, timeoutMs = TIMEOUT_MS) => {
   const controller = new AbortController();
@@ -24,7 +11,36 @@ const fetchWithTimeout = (url, options = {}, timeoutMs = TIMEOUT_MS) => {
     .finally(() => clearTimeout(timer));
 };
 
+/**
+ * Normaliza los datos del backend para que coincidan con la estructura
+ * esperada por el frontend (DashboardPage, CiudadanoDashboard, etc.)
+ */
+const normalizeMarker = (marker) => {
+  return {
+    ...marker,
+    // El backend envía 'tipo', el frontend espera 'type'
+    type: marker.tipo || marker.type || 'sensor',
+    // Asegurar que status esté en mayúsculas
+    status: marker.status?.toUpperCase() || 'BUENO',
+    // Coordenadas: el backend envía ubicacion con lat/lng
+    position: marker.ubicacion
+      ? [marker.ubicacion.lat, marker.ubicacion.lng]
+      : marker.position || [20.3880, -99.9574],
+    // Nombre para mostrar en popups
+    name: marker.nombre || marker.codigo || 'Sensor',
+    // Mediciones para determinar estado
+    mediciones: marker.mediciones || [],
+    // Datos de empresa si aplica
+    empresa: marker.empresa || null,
+    zona: marker.zona || null,
+  };
+};
+
 export const sensorService = {
+  /**
+   * Obtiene los datos completos para el dashboard/mapa
+   * Endpoint: GET /api/dashboard
+   */
   async getDashboardData() {
     try {
       const res = await fetchWithTimeout(
@@ -40,16 +56,40 @@ export const sensorService = {
 
       const data = await res.json();
       console.log('📊 Datos del dashboard:', data);
-      return data;
 
+      // Normalizar markers
+      const normalizedMarkers = (data.markers || []).map(normalizeMarker);
+
+      return {
+        markers: normalizedMarkers,
+        stats: data.stats || {
+          total: 0,
+          bueno: 0,
+          moderado: 0,
+          alto: 0,
+          critico: 0,
+        },
+        zonas: data.zonas || [],
+      };
     } catch (error) {
-      if (error.name === 'AbortError') {
-        // Re-lanzar para que DashboardPage muestre el error correctamente
-        throw new Error('Tiempo de espera agotado. Verifica tu conexión o el servidor.');
-      }
-      console.warn('⚠️ Backend no disponible:', error.message);
-      // Solo retorna mock si es un fallo de red (no timeout)
-      return MOCK_DASHBOARD;
+      console.error('❌ Error en getDashboardData:', error);
+      throw error;
     }
+  },
+
+  /**
+   * Obtiene el historial de un sensor específico
+   * Endpoint: GET /api/dashboard/sensor/:id/history
+   */
+  async getSensorHistory(sensorId, params = {}) {
+    const queryParams = new URLSearchParams(params).toString();
+    const url = `${API_ENDPOINTS.dashboard}/sensor/${sensorId}/history${queryParams ? `?${queryParams}` : ''}`;
+
+    const res = await fetchWithTimeout(url, { headers: getAuthHeaders() });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw new Error(error.error || `Error ${res.status}`);
+    }
+    return res.json();
   },
 };

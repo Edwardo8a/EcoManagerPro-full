@@ -1,4 +1,10 @@
-# Logs - combinado de ambos
+```gitignore
+# 🌐 EcoManagerPro - .gitignore
+# ============================================
+
+
+# 🧾 LOGS (Backend + Frontend)
+# --------------------------------------------
 logs
 *.log
 npm-debug.log*
@@ -7,31 +13,62 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Dependencias - node_modules en cualquier nivel
+
+# 📦 DEPENDENCIAS
+# --------------------------------------------
+# node_modules en cualquier nivel del proyecto
 **/node_modules
+
+# Lock files (opcional ignorar si no quieres fijar versiones)
 **/package-lock.json
 
-# Archivos de entorno
+
+# 🔐 VARIABLES DE ENTORNO (MUY IMPORTANTE)
+# --------------------------------------------
+# Nunca subir credenciales
 **/.env
 **/.env.local
 **/.env.production
 **/.env.development
 
-# Carpetas de compilación
+
+# 🏗️ ARCHIVOS DE COMPILACIÓN / BUILD
+# --------------------------------------------
 **/dist
 **/dist-ssr
 **/build
 
-# Editor directories and files
+
+# 🧑‍💻 EDITORES / IDEs
+# --------------------------------------------
 .vscode/*
-!.vscode/extensions.json
+!.vscode/extensions.json   # Permitir recomendaciones de extensiones
 .idea
-.DS_Store
+
+# Archivos temporales de editores
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
 
-# Archivos de sistema
-Thumbs.db
+
+# 💻 SISTEMA OPERATIVO
+# --------------------------------------------
+.DS_Store     # macOS
+Thumbs.db     # Windows
+
+
+# 🚫 EXTRA (Recomendado para tu proyecto)
+# --------------------------------------------
+# Archivos temporales o backups
+*.tmp
+*.bak
+
+# Archivos de testing / coverage
+coverage
+*.lcov
+
+# Cache
+.cache
+```

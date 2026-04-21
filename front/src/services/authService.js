@@ -9,6 +9,16 @@ const safeJson = async (res) => {
   return res.json();
 };
 
+// Helper para extraer mensaje de error del backend
+// Soporta: { error: '...' } y { errors: [{msg: '...'}] }
+const extractError = (data) => {
+  if (data.error) return data.error;
+  if (data.errors && Array.isArray(data.errors)) {
+    return data.errors.map(e => e.msg).join(', ');
+  }
+  return 'Error desconocido';
+};
+
 export const authService = {
   async register(userData) {
     const res = await fetch(API_ENDPOINTS.auth.register, {
@@ -17,7 +27,11 @@ export const authService = {
       body: JSON.stringify(userData),
     });
     const data = await safeJson(res);
-    if (!res.ok) throw new Error(data.error || 'Error en registro');
+    if (!res.ok) {
+      const err = new Error(extractError(data));
+      err.errors = data.errors || null;
+      throw err;
+    }
     if (data.token) localStorage.setItem('token', data.token);
     return data;
   },
@@ -29,7 +43,11 @@ export const authService = {
       body: JSON.stringify(credentials),
     });
     const data = await safeJson(res);
-    if (!res.ok) throw new Error(data.error || 'Error en login');
+    if (!res.ok) {
+      const err = new Error(extractError(data));
+      err.errors = data.errors || null;
+      throw err;
+    }
     if (data.token) localStorage.setItem('token', data.token);
     return data;
   },
@@ -50,7 +68,7 @@ export const authService = {
       headers: getAuthHeaders(),
     });
     const data = await safeJson(res);
-    if (!res.ok) throw new Error(data.error || 'No autenticado');
+    if (!res.ok) throw new Error(extractError(data));
     return data.user;
   },
 };

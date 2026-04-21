@@ -7,7 +7,7 @@ import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MessageCircle, X, Bot, Send } from 'lucide-react'
 
-// ── Endpoint del webhook. Dejar vacío para modo sin servicio. ──
+// ── Endpoint del webhook. Dejar vacío para usar respuestas locales. ──
 const WEBHOOK_URL = ''
 
 const QUICK_REPLIES = [
@@ -16,6 +16,29 @@ const QUICK_REPLIES = [
   '¿Cómo reporto contaminación?',
   '¿Qué empresas contaminan más?',
 ]
+
+// ── Respuestas locales por palabras clave (se usan cuando WEBHOOK_URL está vacío) ──
+function getLocalResponse(msg) {
+  const m = msg.toLowerCase();
+
+  if (m.includes('aire') || m.includes('calidad') || m.includes('pm2') || m.includes('hoy') || m.includes('cómo está')) {
+    return 'Según los datos más recientes de San Juan del Río, el promedio municipal de PM2.5 es de 51.7 µg/m³ (clasificado como MODERADO). La Zona Industrial Norte registra los valores más altos. Se recomienda reducir actividades intensas al aire libre en esa zona.';
+  }
+
+  if (m.includes('sensor') || m.includes('dónde') || m.includes('donde') || m.includes('ubicacion') || m.includes('ubicación')) {
+    return 'Contamos con 15 sensores ambientales en San Juan del Río: 4 en la Zona Industrial Norte, 3 en el Centro, 2 en la Zona Sur y 2 en Zona Oriente. Puedes verlos todos en el Mapa Ambiental desde el menú principal.';
+  }
+
+  if (m.includes('report') || m.includes('denuncia') || m.includes('contaminación') || m.includes('contamina') || m.includes('cómo reporto') || m.includes('como reporto')) {
+    return 'Para reportar un problema ambiental: 1) Abre la sección "Denuncias" en el menú. 2) Completa el formulario con el tipo de daño, descripción y ubicación. 3) Recibirás un ID de seguimiento para verificar el estado en cualquier momento. El reporte es anónimo y gratuito.';
+  }
+
+  if (m.includes('empresa') || m.includes('industria') || m.includes('contaminan más') || m.includes('contamina más')) {
+    return 'Las 5 empresas con mayor emisión de PM2.5 en el municipio son:\n1. Cementera SJ — 125 µg/m³\n2. Fundidora Metales — 118 µg/m³\n3. Planta Automotriz — 110 µg/m³\n4. Ladrillera — 90 µg/m³\n5. Recicladora — 88 µg/m³\nTodas se encuentran en la Zona Industrial Norte.';
+  }
+
+  return 'Puedo ayudarte con información sobre calidad del aire, sensores ambientales, cómo reportar contaminación o las empresas con mayores emisiones en San Juan del Río. Usa los botones de respuesta rápida o escribe tu pregunta.';
+}
 
 const WELCOME_MESSAGE = {
   id: 'welcome',
@@ -93,12 +116,12 @@ export default function ChatbotWidget() {
     setMessages(prev => [...prev, { id: loadingId, role: 'bot', loading: true }])
     setIsLoading(true)
 
-    // ── Sin webhook configurado ──
+    // ── Sin webhook: responder con lógica local por palabras clave ──
     if (!WEBHOOK_URL) {
-      await new Promise(r => setTimeout(r, 900))
+      await new Promise(r => setTimeout(r, 800))
       setMessages(prev => prev.map(m =>
         m.id === loadingId
-          ? { id: loadingId, role: 'bot', text: 'Servicio no disponible temporalmente. Por favor intenta más tarde.' }
+          ? { id: loadingId, role: 'bot', text: getLocalResponse(msg) }
           : m
       ))
       setIsLoading(false)
@@ -227,6 +250,7 @@ export default function ChatbotWidget() {
 
       {/* ── Botón flotante ── */}
       <motion.button
+        id="tour-chatbot"
         onClick={() => setIsOpen(prev => !prev)}
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.94 }}

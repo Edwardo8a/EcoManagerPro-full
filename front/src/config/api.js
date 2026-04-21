@@ -1,5 +1,11 @@
 // src/config/api.js
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+// En desarrollo, usa el proxy de Vite (relativo)
+// En producción, usa la URL completa
+
+const isDevelopment = import.meta.env.DEV;
+const API_BASE = isDevelopment 
+  ? '/api'  // Vite redirigirá a http://localhost:3001/api
+  : (import.meta.env.VITE_API_URL || 'https://tu-dominio.com/api');
 
 export const API_ENDPOINTS = {
   base: API_BASE,
@@ -14,6 +20,10 @@ export const API_ENDPOINTS = {
   sensors: `${API_BASE}/sensors`,
   empresas: `${API_BASE}/empresas`,
   denuncias: `${API_BASE}/denuncias`,
+  admin: {
+    empresas: `${API_BASE}/admin/empresas`,
+    usuarios: `${API_BASE}/admin/usuarios`,
+  },
 };
 
 export const getAuthHeaders = () => {

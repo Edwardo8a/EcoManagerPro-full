@@ -1,10 +1,4 @@
-import { useContext } from 'react';
-import { AuthContext } from '../context/AuthContext';
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth debe usarse dentro de AuthProvider');
-  }
-  return context;
-};
+// src/hooks/useAuth.js
+// Re-exporta el hook desde el contexto para mantener compatibilidad
+// con los imports desde '../hooks/useAuth' en LoginPage y RegisterPage
+export { useAuth } from '../context/authContext'

@@ -92,6 +92,8 @@ VITE_API_URL=http://localhost:3001/api
 ### Iconos Lucide — regla absoluta
 **CERO emojis en toda la app.** Solo `lucide-react`.
 
+**Excepción:** `SearchPage.jsx` — emojis permitidos por decisión de diseño.
+
 | Tamaño | Clase | Contexto |
 |---|---|---|
 | XS | `w-3 h-3` | Badges inline |

@@ -1,99 +1,159 @@
-🌐 EcoManager-full/
+```
+🌐 EcoManagerPro-full/
 │
-├── 🖥️ BACKEND (API REST)
+├── 🗂️ CONFIGURACIÓN GLOBAL
+│   ├── 📜 .gitignore              # Archivos ignorados por Git
+│   ├── 📜 README.md               # Documentación principal
+│   └── 📜 estructura.txt          # Backup del árbol de archivos
+│
+├── 🗃️ CONTROL DE VERSIONES (Git)
 │   ┌────────────────────────────────────────────────────────────┐
-│   │                                                             │
-│   ├── 📂 back/                                                 │
-│   │   ├── 📦 node_modules/             # Dependencias (oculto)  │
-│   │   │                                                         │
-│   │   ├── ⚙️ src/                       # Código fuente         │
-│   │   │   ├── 📁 config/                                        │
-│   │   │   │   └── database.js           # Conexión a BD         │
-│   │   │   │                                                     │
-│   │   │   ├── 🎮 controllers/                                   │
-│   │   │   │   └── authController.js     # Lógica de auth        │
-│   │   │   │                                                     │
-│   │   │   ├── 🛡️ middlewares/                                   │
-│   │   │   │   ├── authMiddleware.js     # Verificar JWT         │
-│   │   │   │   └── validationMiddleware.js # Validar datos       │
-│   │   │   │                                                     │
-│   │   │   ├── 📊 models/                                        │
-│   │   │   │   ├── SesionModel.js        # Modelo de sesiones    │
-│   │   │   │   └── UsuarioModel.js       # Modelo de usuarios    │
-│   │   │   │                                                     │
-│   │   │   ├── 🛣️ routes/                                        │
-│   │   │   │   ├── authRoutes.js         # Rutas de auth         │
-│   │   │   │   └── index.js              # Centralizador         │
-│   │   │   │                                                     │
-│   │   │   ├── 🧰 utils/                                         │
-│   │   │   │   ├── hashUtils.js          # Encriptación          │
-│   │   │   │   └── tokenUtils.js         # Manejo de JWT         │
-│   │   │   │                                                     │
-│   │   │   └── app.js                    # Configuración Express │
-│   │   │                                                         │
-│   │   ├── 🔐 .env                        # Variables de entorno │
-│   │   ├── 📝 estructura.txt              # Backup estructura     │
-│   │   ├── 📦 package-lock.json           # Versiones exactas     │
-│   │   ├── 📦 package.json                # Dependencias          │
-│   │   └── 🚀 server.js                    # Punto de entrada     │
-│   │                                                             │
+│   │ 📂 .git/                                                   │
+│   │ ├── hooks/                # Automatizaciones (pre-commit)   │
+│   │ ├── objects/              # Base de datos interna Git       │
+│   │ ├── refs/                 # Ramas (main, origin)            │
+│   │ └── config                # Configuración del repo          │
+│   └────────────────────────────────────────────────────────────┘
+│
+├── ⚙️ ENTORNO DE DESARROLLO
+│   ┌────────────────────────────────────────────────────────────┐
+│   │ 📂 .vscode/                                                 │
+│   │ └── settings.json        # Configuración de VS Code         │
+│   └────────────────────────────────────────────────────────────┘
+│
+├── 🖥️ BACKEND (API REST - Node.js + Express)
+│   ┌────────────────────────────────────────────────────────────┐
+│   │ 📂 back/                                                   │
+│   │                                                           │
+│   │ ├── 📦 node_modules/        # Dependencias (auto-generado)  │
+│   │                                                           │
+│   │ ├── ⚙️ src/                 # Código fuente principal       │
+│   │ │                                                     │
+│   │ │ ├── 📁 config/                                        │
+│   │ │ │   └── database.js       # Conexión a Mongo/Supabase   │
+│   │ │                                                     │
+│   │ │ ├── 🎮 controllers/                                   │
+│   │ │ │   ├── authController.js        # Login / registro     │
+│   │ │ │   ├── usuarioController.js    # Gestión usuarios     │
+│   │ │ │   ├── empresaController.js    # Empresas             │
+│   │ │ │   ├── gobiernoController.js   # Gobierno             │
+│   │ │ │   ├── denunciaController.js   # Denuncias            │
+│   │ │ │   ├── dashboardController.js  # KPIs / métricas      │
+│   │ │ │   ├── alertasController.js    # Alertas              │
+│   │ │ │   ├── sensorController.js     # Sensores IoT         │
+│   │ │ │   ├── medicionController.js   # Datos ambientales    │
+│   │ │ │   ├── contaminanteController.js # Contaminantes      │
+│   │ │ │   ├── chatbotController.js    # IA / chatbot         │
+│   │ │ │   └── searchController.js     # Buscador             │
+│   │ │                                                     │
+│   │ │ ├── 🛡️ middlewares/                                   │
+│   │ │ │   ├── authMiddleware.js       # Validación JWT       │
+│   │ │ │   ├── roleMiddleware.js       # Control de roles     │
+│   │ │ │   ├── validationMiddleware.js # Validación inputs    │
+│   │ │ │   ├── optionalAuthMiddleware.js # Auth opcional     │
+│   │ │ │   └── timingMiddleware.js     # Medición rendimiento │
+│   │ │                                                     │
+│   │ │ ├── 📊 models/                                        │
+│   │ │ │   ├── UsuarioModel.js        # Usuarios             │
+│   │ │ │   ├── EmpresaModel.js        # Empresas             │
+│   │ │ │   ├── SensorModel.js         # Sensores             │
+│   │ │ │   ├── MedicionModel.js       # Mediciones           │
+│   │ │ │   ├── ZonaModel.js           # Zonas geográficas    │
+│   │ │ │   ├── denunciaModel.js       # Denuncias            │
+│   │ │ │   └── SesionModel.js         # Sesiones             │
+│   │ │                                                     │
+│   │ │ ├── 🛣️ routes/                                        │
+│   │ │ │   ├── index.js             # Centralizador rutas    │
+│   │ │ │   ├── authRoutes.js        # Auth endpoints        │
+│   │ │ │   ├── usuarioRoutes.js     # Usuarios              │
+│   │ │ │   ├── empresaRoutes.js     # Empresas              │
+│   │ │ │   ├── denunciaRoutes.js    # Denuncias             │
+│   │ │ │   ├── sensorRoutes.js      # Sensores              │
+│   │ │ │   └── dashboardRoutes.js   # Dashboard             │
+│   │ │                                                     │
+│   │ │ ├── 🔌 services/                                      │
+│   │ │ │   └── emailService.js     # Envío de correos        │
+│   │ │                                                     │
+│   │ │ ├── 🧰 utils/                                         │
+│   │ │ │   ├── hashUtils.js        # Encriptación passwords  │
+│   │ │ │   └── tokenUtils.js       # JWT tokens             │
+│   │ │                                                     │
+│   │ │ └── app.js                 # Configuración Express   │
+│   │                                                           │
+│   │ ├── 🧪 scripts/             # Scripts manuales           │
+│   │ │   ├── migrateDenuncias.js # Migraciones              │
+│   │ │   └── verifyIntegration.js # Testing integraciones   │
+│   │                                                           │
+│   │ ├── 🔐 .env                 # Variables reales (privado) │
+│   │ ├── 📄 .env.example         # Plantilla segura          │
+│   │ ├── 📦 package.json         # Dependencias              │
+│   │ ├── 📦 package-lock.json    # Versiones exactas         │
+│   │ └── 🚀 server.js            # Entry point               │
 │   └────────────────────────────────────────────────────────────┘
 │
 ├── 🎨 FRONTEND (React + Vite)
 │   ┌────────────────────────────────────────────────────────────┐
-│   │                                                             │
-│   ├── 📂 front/                                                │
-│   │   ├── 📦 node_modules/             # Dependencias (oculto)  │
-│   │   │                                                         │
-│   │   ├── 🗃️ .git/                      # Control de versiones │
-│   │   │                                                         │
-│   │   ├── 📁 src/                        # Código fuente        │
-│   │   │   ├── 🖼️ assets/                                        │
-│   │   │   │   └── mapa_interactivo.png   # Imagen del mapa      │
-│   │   │   │                                                     │
-│   │   │   ├── 🧩 components/                                    │
-│   │   │   │   ├── 📁 sections/           # Secciones landing    │
-│   │   │   │   │   ├── Beneficios.jsx                           │
-│   │   │   │   │   ├── CTA.jsx                                  │
-│   │   │   │   │   ├── Footer.jsx                               │
-│   │   │   │   │   ├── Header.jsx                               │
-│   │   │   │   │   ├── Hero.jsx                                 │
-│   │   │   │   │   ├── Indicadores.jsx                          │
-│   │   │   │   │   ├── Problema.jsx                             │
-│   │   │   │   │   └── Solucion.jsx                             │
-│   │   │   │   │                                                 │
-│   │   │   │   ├── 📁 ui/                # Componentes UI       │
-│   │   │   │   │   ├── custom-markers.jsx # Marcadores mapa     │
-│   │   │   │   │   └── map.jsx           # Componente mapa      │
-│   │   │   │   │                                                 │
-│   │   │   │   ├── Button.jsx             # Botón reutilizable   │
-│   │   │   │   └── Card.jsx               # Tarjeta reutilizable │
-│   │   │   │                                                     │
-│   │   │   ├── 📚 lib/                                           │
-│   │   │   │   └── utils.js               # Utilidades           │
-│   │   │   │                                                     │
-│   │   │   ├── 📄 pages/                                          │
-│   │   │   │   ├── DashboardPage.jsx      # Mapa y datos         │
-│   │   │   │   ├── LandingPage.jsx        # Página principal     │
-│   │   │   │   └── SearchPage.jsx         # Búsqueda avanzada    │
-│   │   │   │                                                     │
-│   │   │   ├── 🔌 services/                                      │
-│   │   │   │   ├── searchData.js          # Datos de prueba      │
-│   │   │   │   └── searchService.js       # Servicio mock        │
-│   │   │   │                                                     │
-│   │   │   ├── App.jsx                    # Componente raíz      │
-│   │   │   ├── index.css                  # Estilos globales     │
-│   │   │   └── main.jsx                   # Punto de entrada     │
-│   │   │                                                         │
-│   │   ├── 📄 Archivos de configuración                           │
-│   │   │   ├── .gitignore                 # Archivos ignorados   │
-│   │   │   ├── GUIA_INSTALACION.md        # Guía de instalación  │
-│   │   │   ├── index.html                  # HTML principal       │
-│   │   │   ├── package-lock.json           # Versiones exactas    │
-│   │   │   ├── package.json                # Dependencias         │
-│   │   │   ├── postcss.config.js           # Configuración PostCSS│
-│   │   │   ├── README.md                   # Documentación        │
-│   │   │   ├── tailwind.config.js           # Configuración TW    │
-│   │   │   └── vite.config.js               # Configuración Vite  │
-│   │   │                                                         │
+│   │ 📂 front/                                                  │
+│   │                                                           │
+│   │ ├── 📦 node_modules/        # Dependencias                │
+│   │                                                           │
+│   │ ├── 🧠 .claude/             # IA helpers / auditorías     │
+│   │ │   ├── agents/            # Roles IA (review, UX, etc.) │
+│   │ │   └── commands/          # Comandos personalizados      │
+│   │                                                           │
+│   │ ├── 📁 src/                # Código fuente               │
+│   │ │                                                     │
+│   │ │ ├── 🖼️ assets/                                      │
+│   │ │ │   ├── mapa_interactivo.png  # Mapa principal       │
+│   │ │ │   └── san-juan-del-rio.png  # Zona local           │
+│   │ │                                                     │
+│   │ │ ├── 🧩 components/                                  │
+│   │ │ │   ├── sections/         # Landing (UI secciones)   │
+│   │ │ │   ├── map/              # Mapa interactivo         │
+│   │ │ │   ├── ui/               # Componentes base         │
+│   │ │ │   ├── ChatbotWidget.jsx # Chatbot IA              │
+│   │ │ │   ├── DenunciaForm.jsx  # Form denuncias          │
+│   │ │ │   └── Modal.jsx         # Modales UI              │
+│   │ │                                                     │
+│   │ │ ├── 📄 pages/                                       │
+│   │ │ │   ├── LandingPage.jsx     # Página principal      │
+│   │ │ │   ├── DashboardPage.jsx   # Dashboard general     │
+│   │ │ │   ├── LoginPage.jsx       # Login                 │
+│   │ │ │   ├── RegisterPage.jsx    # Registro              │
+│   │ │ │   ├── DenunciaPage.jsx    # Crear denuncia        │
+│   │ │ │   └── SearchPage.jsx      # Buscador              │
+│   │ │                                                     │
+│   │ │ ├── 🔌 services/                                     │
+│   │ │ │   ├── authService.js     # Auth API              │
+│   │ │ │   ├── denunciaService.js # Denuncias API         │
+│   │ │ │   └── sensorService.js   # Sensores API          │
+│   │ │                                                     │
+│   │ │ ├── 🧠 context/                                      │
+│   │ │ │   └── authContext.jsx   # Estado global auth      │
+│   │ │                                                     │
+│   │ │ ├── 🪝 hooks/                                        │
+│   │ │ │   └── useAuth.js        # Hook de autenticación   │
+│   │ │                                                     │
+│   │ │ ├── ⚙️ config/                                       │
+│   │ │ │   └── api.js            # URL backend             │
+│   │ │                                                     │
+│   │ │ ├── 📚 lib/                                          │
+│   │ │ │   └── utils.js          # Helpers                │
+│   │ │                                                     │
+│   │ │ ├── App.jsx              # Root componente          │
+│   │ │ ├── main.jsx             # Entry React              │
+│   │ │ └── index.css            # Estilos globales         │
+│   │                                                           │
+│   │ ├── 📂 public/            # Archivos estáticos         │
+│   │ ├── 📂 dist/              # Build producción           │
+│   │                                                           │
+│   │ ├── 🔐 .env               # Variables entorno          │
+│   │ ├── 📄 .env.example       # Plantilla                 │
+│   │ ├── 📄 index.html         # HTML base                 │
+│   │ ├── 📦 package.json       # Dependencias              │
+│   │ ├── 📦 package-lock.json  # Versiones exactas         │
+│   │ ├── 🎨 tailwind.config.js # Config Tailwind           │
+│   │ ├── 🎨 postcss.config.js  # PostCSS                  │
+│   │ └── ⚡ vite.config.js     # Config Vite               │
 │   └────────────────────────────────────────────────────────────┘
+```

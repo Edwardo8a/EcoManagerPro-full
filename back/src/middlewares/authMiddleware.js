@@ -1,5 +1,6 @@
 import { verifyToken } from '../utils/tokenUtils.js';
 import { findSessionByToken, deleteSessionByToken } from '../models/SesionModel.js';
+import { findUserById } from '../models/UsuarioModel.js';
 
 export const authenticate = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -18,5 +19,22 @@ export const authenticate = async (req, res, next) => {
   }
 
   req.userId = decoded.userId;
+  const user = await findUserById(req.userId);
+  
+  if (user) {
+    // Normalizar campos para coincidir con frontend
+    req.user = {
+      id: user.id,
+      name: user.nombre,
+      nombre: user.nombre,
+      email: user.email,
+      role: user.rol,
+      empresa_id: user.empresa_id || null,  // 👈 IMPORTANTE: Para empresas
+      zone: user.zona || null,               // 👈 Para ciudadanos
+      activo: user.activo,
+      created_at: user.created_at
+    };
+  }
+  
   next();
 };

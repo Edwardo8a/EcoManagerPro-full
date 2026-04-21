@@ -1,12 +1,14 @@
 // =====================================================
 // AdminEmpresas.jsx - Panel CRUD de Empresas
 // Solo para rol: gobierno - Crear, Editar, Dar de Baja
+// VERSIÓN CON API REAL - COMPLETA
 // =====================================================
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../context/AuthContext'
 import Header from '../components/sections/Header'
 import Modal from '../components/Modal'
+import { adminEmpresasAPI } from '../services/adminService'
 
 // ✅ IMPORTS DE ICONOS LUCIDE
 import {
@@ -20,49 +22,6 @@ import {
   Eye,
 } from 'lucide-react'
 
-// ── DATOS MOCK ──
-const EMPRESAS_MOCK = [
-  {
-    id: 'EMP-001',
-    razonSocial: 'Planta Automotriz Querétaro SA',
-    rfc: 'PAQ890123ABC',
-    giro: 'Automotriz',
-    direccion: 'Zona Industrial Norte #450',
-    telefono: '442-123-4567',
-    email: 'contacto@automotriz.com',
-    status: 'CRITICO',
-    pm25: 110,
-    activa: true,
-    fechaRegistro: '2024-01-15',
-  },
-  {
-    id: 'EMP-002',
-    razonSocial: 'Cementera San Juan SA',
-    rfc: 'CSJ780923XYZ',
-    giro: 'Construcción',
-    direccion: 'Zona Oriente Km 5',
-    telefono: '442-234-5678',
-    email: 'admin@cementera.com',
-    status: 'CRITICO',
-    pm25: 125,
-    activa: true,
-    fechaRegistro: '2023-11-20',
-  },
-  {
-    id: 'EMP-003',
-    razonSocial: 'Recicladora Industrial del Bajío',
-    rfc: 'RIB670812DEF',
-    giro: 'Reciclaje',
-    direccion: 'Zona Industrial Sur #120',
-    telefono: '442-345-6789',
-    email: 'info@recicladora.com',
-    status: 'ALTO',
-    pm25: 88,
-    activa: true,
-    fechaRegistro: '2023-09-10',
-  },
-]
-
 // RFC mexicano: 3–4 letras (incluye Ñ y &) + 6 dígitos + 3 alfanuméricos
 const RFC_REGEX = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/i
 
@@ -75,6 +34,17 @@ const EmpresaRow = ({ empresa, onEdit, onToggleStatus, onView }) => {
     BUENO: 'bg-green-100 text-green-700 border-green-200',
   }
 
+  // Determinar estado AQI basado en PM2.5 si no viene directamente
+  const getStatusFromPm25 = (pm25) => {
+    if (!pm25 && pm25 !== 0) return 'BUENO'
+    if (pm25 > 150) return 'CRITICO'
+    if (pm25 > 90) return 'ALTO'
+    if (pm25 > 45) return 'MODERADO'
+    return 'BUENO'
+  }
+
+  const displayStatus = empresa.status || getStatusFromPm25(empresa.pm25)
+
   return (
     <motion.tr
       initial={{ opacity: 0, y: 10 }}
@@ -82,50 +52,53 @@ const EmpresaRow = ({ empresa, onEdit, onToggleStatus, onView }) => {
       className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
     >
       <td className="px-4 py-3">
-        <span className="text-xs text-gray-400 font-mono">{empresa.id}</span>
+        <span className="text-xs text-gray-400 font-mono">{empresa.id?.slice(0, 8)}...</span>
       </td>
       <td className="px-4 py-3">
-        <p className="font-semibold text-dark">{empresa.razonSocial}</p>
-        <p className="text-xs text-gray-500">{empresa.giro} · {empresa.rfc}</p>
+        <p className="font-semibold text-dark">{empresa.nombre || empresa.razon_social}</p>
+        <p className="text-xs text-gray-500">{empresa.giro || 'Sin giro'} · {empresa.rfc || 'Sin RFC'}</p>
       </td>
       <td className="px-4 py-3">
-        <p className="text-sm text-gray-600">{empresa.direccion}</p>
-        <p className="text-xs text-gray-400">{empresa.email}</p>
+        <p className="text-sm text-gray-600">{empresa.direccion || 'Sin dirección'}</p>
+        <p className="text-xs text-gray-400">{empresa.email || 'Sin email'}</p>
       </td>
       <td className="px-4 py-3 text-center">
-        <span className={`text-xs font-bold px-2 py-1 rounded-full border ${statusConfig[empresa.status]}`}>
-          {empresa.status}
+        <span className={`text-xs font-bold px-2 py-1 rounded-full border ${statusConfig[displayStatus] || statusConfig.BUENO}`}>
+          {displayStatus}
         </span>
       </td>
       <td className="px-4 py-3 text-center">
-        <span className={`inline-block w-3 h-3 rounded-full ${empresa.activa ? 'bg-green-500' : 'bg-red-500'}`} />
+        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${empresa.estatus === 'activa' ? 'text-green-700' : 'text-red-600'}`}>
+          <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${empresa.estatus === 'activa' ? 'bg-green-500' : 'bg-red-500'}`} aria-hidden="true" />
+          {empresa.estatus === 'activa' ? 'Activa' : 'Inactiva'}
+        </span>
       </td>
       <td className="px-4 py-3">
         <div className="flex gap-2">
           <button
             onClick={() => onView(empresa)}
-            aria-label={`Ver detalle de ${empresa.razonSocial}`}
+            aria-label={`Ver detalle de ${empresa.nombre || empresa.razon_social}`}
             className="text-xs bg-blue-100 text-blue-700 hover:bg-blue-200 px-3 py-1 rounded font-semibold transition-colors"
           >
             Ver
           </button>
           <button
             onClick={() => onEdit(empresa)}
-            aria-label={`Editar ${empresa.razonSocial}`}
+            aria-label={`Editar ${empresa.nombre || empresa.razon_social}`}
             className="text-xs bg-gray-100 text-gray-700 hover:bg-gray-200 px-3 py-1 rounded font-semibold transition-colors"
           >
             Editar
           </button>
           <button
             onClick={() => onToggleStatus(empresa)}
-            aria-label={`${empresa.activa ? 'Dar de baja' : 'Activar'} ${empresa.razonSocial}`}
+            aria-label={`${empresa.estatus === 'activa' ? 'Dar de baja' : 'Activar'} ${empresa.nombre || empresa.razon_social}`}
             className={`text-xs px-3 py-1 rounded font-semibold transition-colors ${
-              empresa.activa
+              empresa.estatus === 'activa'
                 ? 'bg-red-100 text-red-700 hover:bg-red-200'
                 : 'bg-green-100 text-green-700 hover:bg-green-200'
             }`}
           >
-            {empresa.activa ? 'Baja' : 'Activar'}
+            {empresa.estatus === 'activa' ? 'Baja' : 'Activar'}
           </button>
         </div>
       </td>
@@ -133,17 +106,18 @@ const EmpresaRow = ({ empresa, onEdit, onToggleStatus, onView }) => {
   )
 }
 
-// EmpresaForm — solo el contenido del formulario, sin overlay propio
-// El overlay lo proporciona el componente Modal reutilizable en AdminEmpresas
-const EmpresaForm = ({ empresa, onClose, onSave }) => {
+// EmpresaForm — solo el contenido del formulario
+const EmpresaForm = ({ empresa, onClose, onSave, isLoading }) => {
   const [form, setForm] = useState(
     empresa || {
-      razonSocial: '',
+      nombre: '',
+      razon_social: '',
       rfc: '',
       giro: '',
       direccion: '',
       telefono: '',
       email: '',
+      estatus: 'activa',
     }
   )
   const [rfcError, setRfcError] = useState('')
@@ -175,12 +149,12 @@ const EmpresaForm = ({ empresa, onClose, onSave }) => {
       <div className="grid md:grid-cols-2 gap-4">
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">
-            Razón Social *
+            Nombre / Razón Social *
           </label>
           <input
             type="text"
-            value={form.razonSocial}
-            onChange={(e) => setForm({ ...form, razonSocial: e.target.value })}
+            value={form.nombre}
+            onChange={(e) => setForm({ ...form, nombre: e.target.value })}
             required
             className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none"
             placeholder="Empresa SA de CV"
@@ -215,12 +189,24 @@ const EmpresaForm = ({ empresa, onClose, onSave }) => {
 
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">
-            Giro Industrial *
+            Razón Social (completa)
+          </label>
+          <input
+            type="text"
+            value={form.razon_social}
+            onChange={(e) => setForm({ ...form, razon_social: e.target.value })}
+            className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none"
+            placeholder="Razón social completa"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">
+            Giro Industrial
           </label>
           <select
             value={form.giro}
             onChange={(e) => setForm({ ...form, giro: e.target.value })}
-            required
             className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none bg-white"
           >
             <option value="">Selecciona...</option>
@@ -231,6 +217,8 @@ const EmpresaForm = ({ empresa, onClose, onSave }) => {
             <option>Química</option>
             <option>Metalurgia</option>
             <option>Alimentos</option>
+            <option>Plásticos</option>
+            <option>Madera</option>
             <option>Otro</option>
           </select>
         </div>
@@ -248,7 +236,7 @@ const EmpresaForm = ({ empresa, onClose, onSave }) => {
           />
         </div>
 
-        <div className="md:col-span-2">
+        <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">
             Email de Contacto
           </label>
@@ -286,9 +274,17 @@ const EmpresaForm = ({ empresa, onClose, onSave }) => {
         </button>
         <button
           type="submit"
-          className="flex-1 bg-primary hover:bg-primary-600 text-white font-bold py-3 rounded-lg transition-colors"
+          disabled={isLoading}
+          className="flex-1 bg-primary hover:bg-primary-600 text-white font-bold py-3 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
         >
-          {empresa ? 'Guardar Cambios' : 'Crear Empresa'}
+          {isLoading ? (
+            <>
+              <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              Guardando...
+            </>
+          ) : (
+            empresa ? 'Guardar Cambios' : 'Crear Empresa'
+          )}
         </button>
       </div>
     </form>
@@ -298,9 +294,11 @@ const EmpresaForm = ({ empresa, onClose, onSave }) => {
 // ── COMPONENTE PRINCIPAL ──
 export default function AdminEmpresas() {
   const { user } = useAuth()
-  const [empresas, setEmpresas] = useState(EMPRESAS_MOCK)
+  const [empresas, setEmpresas] = useState([])
+  const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editingEmpresa, setEditingEmpresa] = useState(null)
+  const [formLoading, setFormLoading] = useState(false)
 
   // Filtros
   const [filter, setFilter] = useState('todas')       // todas | activas | inactivas
@@ -308,11 +306,40 @@ export default function AdminEmpresas() {
   const [filterGiro, setFilterGiro] = useState('')    // '' = todos los giros
   const [searchQuery, setSearchQuery] = useState('')
 
-  // ✅ Modales de confirmación, feedback y detalle (reemplazan confirm()/alert())
+  // Modales de confirmación, feedback y detalle
   const [confirmModal, setConfirmModal] = useState({ open: false, message: '', action: null })
   const [feedbackModal, setFeedbackModal] = useState({ open: false, message: '' })
   const [viewingEmpresa, setViewingEmpresa] = useState(null)
 
+  // Cargar empresas al montar
+  useEffect(() => {
+    cargarEmpresas()
+  }, [])
+
+  const cargarEmpresas = async () => {
+    setLoading(true)
+    try {
+      const response = await adminEmpresasAPI.getAll({
+        search: searchQuery || undefined,
+        estatus: filter === 'activas' ? 'activa' : filter === 'inactivas' ? 'suspendida' : undefined,
+        giro: filterGiro || undefined,
+        limit: 100
+      })
+      setEmpresas(response.empresas || [])
+    } catch (error) {
+      console.error('Error cargando empresas:', error)
+      setFeedbackModal({ open: true, message: error.message || 'Error al cargar empresas' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Recargar cuando cambian los filtros
+  useEffect(() => {
+    cargarEmpresas()
+  }, [filter, filterGiro, searchQuery])
+
+  // Obtener giros únicos para el filtro
   const girosDisponibles = [...new Set(empresas.map(e => e.giro).filter(Boolean))].sort()
 
   const handleCreate = () => {
@@ -325,55 +352,75 @@ export default function AdminEmpresas() {
     setShowModal(true)
   }
 
-  const handleSave = (formData) => {
-    if (editingEmpresa) {
-      setEmpresas(empresas.map(e => e.id === editingEmpresa.id ? { ...e, ...formData } : e))
-      setFeedbackModal({ open: true, message: 'Empresa actualizada exitosamente.' })
-    } else {
-      const newEmpresa = {
-        ...formData,
-        id: `EMP-${String(empresas.length + 1).padStart(3, '0')}`,
-        status: 'BUENO',
-        pm25: 0,
-        activa: true,
-        fechaRegistro: new Date().toISOString().split('T')[0],
+  const handleSave = async (formData) => {
+    setFormLoading(true)
+    try {
+      if (editingEmpresa) {
+        await adminEmpresasAPI.update(editingEmpresa.id, formData)
+        setFeedbackModal({ open: true, message: 'Empresa actualizada exitosamente.' })
+      } else {
+        await adminEmpresasAPI.create(formData)
+        setFeedbackModal({ open: true, message: 'Empresa creada exitosamente.' })
       }
-      setEmpresas([newEmpresa, ...empresas])
-      setFeedbackModal({ open: true, message: 'Empresa creada exitosamente.' })
+      setShowModal(false)
+      cargarEmpresas() // Recargar lista
+    } catch (error) {
+      setFeedbackModal({ open: true, message: error.message || 'Error al guardar empresa' })
+    } finally {
+      setFormLoading(false)
     }
-    setShowModal(false)
   }
 
   const handleToggleStatus = (empresa) => {
-    const action = empresa.activa ? 'dar de baja' : 'reactivar'
+    const isActive = empresa.estatus === 'activa'
+    const action = isActive ? 'dar de baja' : 'reactivar'
+    
     setConfirmModal({
       open: true,
-      message: `¿Confirmar ${action} a "${empresa.razonSocial}"?`,
-      action: () => {
-        setEmpresas(empresas.map(e =>
-          e.id === empresa.id ? { ...e, activa: !e.activa } : e
-        ))
-        setFeedbackModal({
-          open: true,
-          message: `Empresa ${empresa.activa ? 'dada de baja' : 'reactivada'} correctamente.`,
-        })
+      message: `¿Confirmar ${action} a "${empresa.nombre || empresa.razon_social}"?`,
+      action: async () => {
+        try {
+          if (isActive) {
+            await adminEmpresasAPI.delete(empresa.id, false)
+          } else {
+            await adminEmpresasAPI.update(empresa.id, { estatus: 'activa' })
+          }
+          setFeedbackModal({ open: true, message: `Empresa ${isActive ? 'dada de baja' : 'reactivada'} correctamente.` })
+          cargarEmpresas()
+        } catch (error) {
+          setFeedbackModal({ open: true, message: error.message || 'Error al cambiar estado' })
+        }
       },
     })
   }
 
-  const filteredEmpresas = empresas
-    .filter(e => {
-      if (filter === 'activas') return e.activa
-      if (filter === 'inactivas') return !e.activa
-      return true
-    })
-    .filter(e => filterAQI === 'todos' || e.status === filterAQI)
-    .filter(e => !filterGiro || e.giro === filterGiro)
-    .filter(e =>
-      e.razonSocial.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.rfc.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      e.giro.toLowerCase().includes(searchQuery.toLowerCase())
+  // Filtrar empresas por AQI (simulado por PM2.5)
+  const getStatusFromPm25 = (pm25) => {
+    if (!pm25 && pm25 !== 0) return 'BUENO'
+    if (pm25 > 150) return 'CRITICO'
+    if (pm25 > 90) return 'ALTO'
+    if (pm25 > 45) return 'MODERADO'
+    return 'BUENO'
+  }
+
+  const filteredEmpresas = empresas.filter(e => {
+    if (filterAQI === 'todos') return true
+    const status = e.status || getStatusFromPm25(e.pm25)
+    return status === filterAQI
+  })
+
+  // Mostrar loading
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Header />
+        <div className="container-custom py-8 text-center">
+          <div className="spinner mx-auto mb-4" />
+          <p className="text-gray-500">Cargando empresas...</p>
+        </div>
+      </div>
     )
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -382,7 +429,7 @@ export default function AdminEmpresas() {
       <main>
         <div className="container-custom py-8">
 
-          {/* ✅ Encabezado — icono Factory en lugar de emoji 🏭 */}
+          {/* Encabezado */}
           <div className="flex items-center justify-between mb-8">
             <div>
               <h1 className="text-3xl font-extrabold text-dark mb-1 flex items-center gap-3">
@@ -394,7 +441,6 @@ export default function AdminEmpresas() {
               </p>
             </div>
 
-            {/* ✅ Icono Plus en lugar de emoji ➕ */}
             <button
               onClick={handleCreate}
               className="bg-primary hover:bg-primary-600 text-white font-bold px-6 py-3 rounded-lg transition-colors shadow-brand-sm flex items-center gap-2"
@@ -404,7 +450,7 @@ export default function AdminEmpresas() {
             </button>
           </div>
 
-          {/* ✅ Barra de Filtros — icono Search + nuevos filtros AQI y Giro */}
+          {/* Barra de Filtros */}
           <div className="bg-white rounded-xl p-6 shadow-brand-sm mb-6">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
 
@@ -439,7 +485,7 @@ export default function AdminEmpresas() {
                 </select>
               </div>
 
-              {/* ✅ Filtro AQI */}
+              {/* Filtro AQI */}
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1">
                   <SlidersHorizontal className="w-4 h-4 text-gray-400" aria-hidden="true" />
@@ -458,7 +504,7 @@ export default function AdminEmpresas() {
                 </select>
               </div>
 
-              {/* ✅ Filtro Giro */}
+              {/* Filtro Giro */}
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                   Giro
@@ -518,7 +564,6 @@ export default function AdminEmpresas() {
                 </tbody>
               </table>
 
-              {/* ✅ Empty state con icono Search en lugar de emoji 🔍 */}
               {filteredEmpresas.length === 0 && (
                 <div className="text-center py-12">
                   <Search className="w-16 h-16 text-gray-300 mx-auto mb-4" aria-hidden="true" />
@@ -531,7 +576,7 @@ export default function AdminEmpresas() {
         </div>
       </main>
 
-      {/* Modal Crear/Editar — usa componente Modal reutilizable con Escape y focus */}
+      {/* Modal Crear/Editar */}
       <Modal
         isOpen={showModal}
         onClose={() => setShowModal(false)}
@@ -549,10 +594,11 @@ export default function AdminEmpresas() {
           empresa={editingEmpresa}
           onClose={() => setShowModal(false)}
           onSave={handleSave}
+          isLoading={formLoading}
         />
       </Modal>
 
-      {/* ✅ Modal de Confirmación — reemplaza confirm() nativo */}
+      {/* Modal de Confirmación */}
       <Modal
         isOpen={confirmModal.open}
         onClose={() => setConfirmModal({ ...confirmModal, open: false })}
@@ -584,7 +630,7 @@ export default function AdminEmpresas() {
         </div>
       </Modal>
 
-      {/* ✅ Modal de Feedback — reemplaza alert() nativo */}
+      {/* Modal de Feedback */}
       <Modal
         isOpen={feedbackModal.open}
         onClose={() => setFeedbackModal({ ...feedbackModal, open: false })}
@@ -618,39 +664,42 @@ export default function AdminEmpresas() {
         size="max-w-2xl"
       >
         {viewingEmpresa && (() => {
-          const aqiConfig = {
-            CRITICO: 'bg-red-100 text-red-700 border-red-200',
-            ALTO: 'bg-orange-100 text-orange-700 border-orange-200',
-            MODERADO: 'bg-yellow-100 text-yellow-700 border-yellow-200',
-            BUENO: 'bg-green-100 text-green-700 border-green-200',
+          const getStatusColor = (status, pm25) => {
+            const finalStatus = status || getStatusFromPm25(pm25)
+            const config = {
+              CRITICO: 'bg-red-100 text-red-700 border-red-200',
+              ALTO: 'bg-orange-100 text-orange-700 border-orange-200',
+              MODERADO: 'bg-yellow-100 text-yellow-700 border-yellow-200',
+              BUENO: 'bg-green-100 text-green-700 border-green-200',
+            }
+            return config[finalStatus] || config.BUENO
           }
+
+          const statusColor = getStatusColor(viewingEmpresa.status, viewingEmpresa.pm25)
+          const isActive = viewingEmpresa.estatus === 'activa'
+
           return (
             <div className="space-y-6">
-
-              {/* Badges de estado */}
               <div className="flex items-center gap-3 flex-wrap">
-                <span className={`text-xs font-bold px-3 py-1 rounded-full border ${aqiConfig[viewingEmpresa.status]}`}>
-                  AQI: {viewingEmpresa.status}
+                <span className={`text-xs font-bold px-3 py-1 rounded-full border ${statusColor}`}>
+                  AQI: {viewingEmpresa.status || getStatusFromPm25(viewingEmpresa.pm25)}
                 </span>
                 <span className={`text-xs font-bold px-3 py-1 rounded-full ${
-                  viewingEmpresa.activa
-                    ? 'bg-green-100 text-green-700'
-                    : 'bg-red-100 text-red-700'
+                  isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
                 }`}>
-                  {viewingEmpresa.activa ? 'Activa' : 'Inactiva'}
+                  {isActive ? 'Activa' : 'Inactiva'}
                 </span>
-                <span className="text-xs text-gray-400 font-mono ml-auto">{viewingEmpresa.id}</span>
+                <span className="text-xs text-gray-400 font-mono ml-auto">{viewingEmpresa.id?.slice(0, 8)}...</span>
               </div>
 
-              {/* Campos de la empresa */}
               <div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
                 <div>
-                  <p className="text-xs text-gray-400 font-semibold uppercase mb-1">Razón Social</p>
-                  <p className="text-sm font-bold text-dark">{viewingEmpresa.razonSocial}</p>
+                  <p className="text-xs text-gray-400 font-semibold uppercase mb-1">Nombre / Razón Social</p>
+                  <p className="text-sm font-bold text-dark">{viewingEmpresa.nombre || viewingEmpresa.razon_social}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-400 font-semibold uppercase mb-1">RFC</p>
-                  <p className="text-sm font-mono text-dark">{viewingEmpresa.rfc}</p>
+                  <p className="text-sm font-mono text-dark">{viewingEmpresa.rfc || '—'}</p>
                 </div>
                 <div>
                   <p className="text-xs text-gray-400 font-semibold uppercase mb-1">Giro Industrial</p>
@@ -666,7 +715,7 @@ export default function AdminEmpresas() {
                 </div>
                 <div>
                   <p className="text-xs text-gray-400 font-semibold uppercase mb-1">Fecha de Registro</p>
-                  <p className="text-sm text-dark">{viewingEmpresa.fechaRegistro}</p>
+                  <p className="text-sm text-dark">{viewingEmpresa.created_at ? new Date(viewingEmpresa.created_at).toLocaleDateString() : '—'}</p>
                 </div>
                 <div className="sm:col-span-2">
                   <p className="text-xs text-gray-400 font-semibold uppercase mb-1">Dirección</p>
@@ -674,22 +723,23 @@ export default function AdminEmpresas() {
                 </div>
               </div>
 
-              {/* Métricas ambientales */}
-              <div className="bg-gray-50 rounded-xl p-4 grid sm:grid-cols-2 gap-4">
-                <div>
-                  <p className="text-xs text-gray-400 font-semibold uppercase mb-2">Estado Ambiental (AQI)</p>
-                  <span className={`text-xs font-bold px-3 py-1 rounded-full border ${aqiConfig[viewingEmpresa.status]}`}>
-                    {viewingEmpresa.status}
-                  </span>
+              {viewingEmpresa.pm25 !== undefined && (
+                <div className="bg-gray-50 rounded-xl p-4 grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-xs text-gray-400 font-semibold uppercase mb-2">Estado Ambiental (AQI)</p>
+                    <span className={`text-xs font-bold px-3 py-1 rounded-full border ${statusColor}`}>
+                      {viewingEmpresa.status || getStatusFromPm25(viewingEmpresa.pm25)}
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-400 font-semibold uppercase mb-1">PM2.5</p>
+                    <p className="text-2xl font-extrabold text-dark">
+                      {viewingEmpresa.pm25 || 0}
+                      <span className="text-sm font-normal text-gray-400 ml-1">µg/m³</span>
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs text-gray-400 font-semibold uppercase mb-1">PM2.5</p>
-                  <p className="text-2xl font-extrabold text-dark">
-                    {viewingEmpresa.pm25}
-                    <span className="text-sm font-normal text-gray-400 ml-1">µg/m³</span>
-                  </p>
-                </div>
-              </div>
+              )}
 
               <button
                 onClick={() => setViewingEmpresa(null)}

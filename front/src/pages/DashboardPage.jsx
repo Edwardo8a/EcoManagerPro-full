@@ -1,25 +1,16 @@
-import { useState, useEffect, useRef } from 'react'
-import { Map, Layers, Filter, Tag, MapPin, Factory, X, Wind, Gauge, Cloud, BarChart2, FileText } from 'lucide-react'
-// Clock se importa internamente desde MapComponents vía SensorPopup
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
-import MarkerClusterGroup from 'react-leaflet-cluster'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
-import 'react-leaflet-cluster/dist/assets/MarkerCluster.css'
-import 'react-leaflet-cluster/dist/assets/MarkerCluster.Default.css'
-import Header from '../components/sections/Header'
-import { STATUS_CONFIG, SENSORS_DATA, createCustomIcon, SensorPopup } from '../components/map/MapComponents'
+import { useState, useEffect, useRef } from 'react';
+import { Map, Layers, Filter, Tag, MapPin, Factory, X, Wind, Gauge, Cloud, BarChart2, FileText } from 'lucide-react';
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import MarkerClusterGroup from 'react-leaflet-cluster';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import 'react-leaflet-cluster/dist/assets/MarkerCluster.css';
+import 'react-leaflet-cluster/dist/assets/MarkerCluster.Default.css';
+import Header from '../components/sections/Header';
+import { sensorService } from '../services/sensorService';
+import { STATUS_CONFIG, createCustomIcon, SensorPopup } from '../components/map/MapComponents';
 
-// Datos para heatmap [lat, lng, intensidad]
-const HEATMAP_POINTS = SENSORS_DATA.map(s => [
-  s.position[0],
-  s.position[1],
-  s.pm25 / 130  // Normalizar entre 0 y 1
-])
-
-// =====================================================
-// ESTILOS DE MAPA - Cambia el estilo base aquí
-// =====================================================
+// Estilos de mapa (se mantienen igual)
 const TILE_STYLES = {
   light: {
     label: 'Claro (CartoDB)',
@@ -41,29 +32,25 @@ const TILE_STYLES = {
     url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
     attribution: '© OpenStreetMap © CartoDB'
   },
-}
+};
 
-
-// =====================================================
-// CREAR ICONO DE CLUSTER PERSONALIZADO
-// =====================================================
+// Crear ícono de cluster personalizado
 function createClusterIcon(cluster) {
-  const count = cluster.getChildCount()
-  const children = cluster.getAllChildMarkers()
+  const count = cluster.getChildCount();
+  const children = cluster.getAllChildMarkers();
 
-  // Determinar color dominante del cluster
-  const statusCounts = { CRITICO: 0, ALTO: 0, MODERADO: 0, BUENO: 0 }
+  const statusCounts = { CRITICO: 0, ALTO: 0, MODERADO: 0, BUENO: 0 };
   children.forEach(m => {
-    const s = m.options.status
-    if (s && statusCounts[s] !== undefined) statusCounts[s]++
-  })
+    const s = m.options.status;
+    if (s && statusCounts[s] !== undefined) statusCounts[s]++;
+  });
 
-  let dominantColor = STATUS_CONFIG.BUENO.color
-  if (statusCounts.CRITICO > 0)       dominantColor = STATUS_CONFIG.CRITICO.color
-  else if (statusCounts.ALTO > 0)     dominantColor = STATUS_CONFIG.ALTO.color
-  else if (statusCounts.MODERADO > 0) dominantColor = STATUS_CONFIG.MODERADO.color
+  let dominantColor = STATUS_CONFIG.BUENO.color;
+  if (statusCounts.CRITICO > 0)       dominantColor = STATUS_CONFIG.CRITICO.color;
+  else if (statusCounts.ALTO > 0)     dominantColor = STATUS_CONFIG.ALTO.color;
+  else if (statusCounts.MODERADO > 0) dominantColor = STATUS_CONFIG.MODERADO.color;
 
-  const size = count < 5 ? 40 : count < 10 ? 50 : 60
+  const size = count < 5 ? 40 : count < 10 ? 50 : 60;
 
   return L.divIcon({
     html: `
@@ -98,27 +85,25 @@ function createClusterIcon(cluster) {
     className: '',
     iconSize: L.point(size, size),
     iconAnchor: L.point(size / 2, size / 2),
-  })
+  });
 }
 
-// =====================================================
-// COMPONENTE HEATMAP (vanilla Leaflet.heat)
-// =====================================================
+// Componente Heatmap (carga dinámica de leaflet.heat)
 function HeatmapLayer({ points, visible }) {
-  const map = useMap()
-  const heatRef = useRef(null)
+  const map = useMap();
+  const heatRef = useRef(null);
 
   useEffect(() => {
     if (!visible) {
       if (heatRef.current) {
-        heatRef.current.remove()
-        heatRef.current = null
+        heatRef.current.remove();
+        heatRef.current = null;
       }
-      return
+      return;
     }
 
     import('leaflet.heat').then(() => {
-      if (heatRef.current) heatRef.current.remove()
+      if (heatRef.current) heatRef.current.remove();
 
       heatRef.current = L.heatLayer(points, {
         radius: 35,
@@ -131,47 +116,112 @@ function HeatmapLayer({ points, visible }) {
           0.7: STATUS_CONFIG.ALTO.color,
           1.0: STATUS_CONFIG.CRITICO.color,
         },
-      }).addTo(map)
-    })
+      }).addTo(map);
+    });
 
     return () => {
       if (heatRef.current) {
-        heatRef.current.remove()
-        heatRef.current = null
+        heatRef.current.remove();
+        heatRef.current = null;
       }
-    }
-  }, [map, points, visible])
+    };
+  }, [map, points, visible]);
 
-  return null
+  return null;
 }
 
-
-// =====================================================
-// COMPONENTE PRINCIPAL
-// =====================================================
+// Componente principal
 export default function DashboardPage() {
-  const [tileStyle, setTileStyle]         = useState('light')
-  const [showHeatmap, setShowHeatmap]     = useState(false)
-  const [showClusters, setShowClusters]   = useState(true)
-  const [filterStatus, setFilterStatus]   = useState('TODOS')
-  const [filterType, setFilterType]       = useState('TODOS')
-  const [selectedSensor, setSelectedSensor] = useState(null)
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [markers, setMarkers] = useState([]);
+  const [stats, setStats] = useState({
+    total: 0,
+    bueno: 0,
+    moderado: 0,
+    alto: 0,
+    critico: 0,
+  });
+  const [zonas, setZonas] = useState([]);
 
-  // Filtrar sensores
-  const filteredSensors = SENSORS_DATA.filter(s => {
-    const statusOk = filterStatus === 'TODOS' || s.status === filterStatus
-    const typeOk   = filterType === 'TODOS'   || s.type === filterType
-    return statusOk && typeOk
-  })
+  const [tileStyle, setTileStyle] = useState('light');
+  const [showHeatmap, setShowHeatmap] = useState(false);
+  const [showClusters, setShowClusters] = useState(true);
+  const [filterStatus, setFilterStatus] = useState('TODOS');
+  const [filterType, setFilterType] = useState('TODOS');
+  const [selectedSensor, setSelectedSensor] = useState(null);
 
-  // Estadísticas
-  const stats = {
-    total:    SENSORS_DATA.length,
-    bueno:    SENSORS_DATA.filter(s => s.status === 'BUENO').length,
-    moderado: SENSORS_DATA.filter(s => s.status === 'MODERADO').length,
-    alto:     SENSORS_DATA.filter(s => s.status === 'ALTO').length,
-    critico:  SENSORS_DATA.filter(s => s.status === 'CRITICO').length,
-    avgPm25:  Math.round(SENSORS_DATA.reduce((a, s) => a + s.pm25, 0) / SENSORS_DATA.length),
+  // Cargar datos del dashboard
+  useEffect(() => {
+    const loadDashboard = async () => {
+      try {
+        setLoading(true);
+        const data = await sensorService.getDashboardData();
+        setMarkers(data.markers || []);
+        setStats(data.stats || {
+          total: 0, bueno: 0, moderado: 0, alto: 0, critico: 0,
+        });
+        setZonas(data.zonas || []);
+        setError(null);
+      } catch (err) {
+        console.error('Error cargando dashboard:', err);
+        setError(err.message || 'Error al cargar los datos del mapa');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadDashboard();
+  }, []);
+
+  // Filtrar marcadores
+  const filteredMarkers = markers.filter(m => {
+    const statusOk = filterStatus === 'TODOS' || m.status === filterStatus;
+    const typeOk = filterType === 'TODOS' || m.type === filterType;
+    return statusOk && typeOk;
+  });
+
+  // Puntos para heatmap (basados en markers filtrados)
+  const heatmapPoints = filteredMarkers
+    .filter(m => m.position && m.position.length === 2)
+    .map(m => [
+      m.position[0],
+      m.position[1],
+      (m.pm25 || m.ultimaMedicion?.valor || 0) / 150, // normalizar
+    ]);
+
+  // Si está cargando
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Header />
+        <div className="container-custom py-12 text-center">
+          <div className="spinner mx-auto mb-4" />
+          <p className="text-gray-500">Cargando datos del mapa...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Si hay error
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Header />
+        <div className="container-custom py-12 text-center">
+          <div className="bg-red-50 border border-red-200 text-red-600 p-6 rounded-xl max-w-md mx-auto">
+            <p className="font-bold mb-2">Error al cargar el mapa</p>
+            <p className="text-sm">{error}</p>
+            <button
+              onClick={() => window.location.reload()}
+              className="mt-4 bg-primary text-white px-4 py-2 rounded-lg"
+            >
+              Reintentar
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -193,7 +243,7 @@ export default function DashboardPage() {
             </div>
             <div className="flex items-center gap-2 text-xs bg-light/20 text-dark px-3 py-2 rounded-full border border-light">
               <span className="w-2 h-2 bg-light rounded-full animate-pulse"></span>
-              Sistema Activo — {SENSORS_DATA.length} sensores en línea
+              Sistema Activo — {stats.total} sensores en línea
             </div>
           </div>
 
@@ -369,16 +419,13 @@ export default function DashboardPage() {
                     style={{ height: '100%', width: '100%' }}
                     zoomControl={true}
                   >
-                    {/* Tile Layer */}
                     <TileLayer
                       url={TILE_STYLES[tileStyle].url}
                       attribution={TILE_STYLES[tileStyle].attribution}
                     />
 
-                    {/* Heatmap Layer */}
-                    <HeatmapLayer points={HEATMAP_POINTS} visible={showHeatmap} />
+                    <HeatmapLayer points={heatmapPoints} visible={showHeatmap} />
 
-                    {/* Markers con o sin cluster */}
                     {showClusters ? (
                       <MarkerClusterGroup
                         chunkedLoading
@@ -389,34 +436,34 @@ export default function DashboardPage() {
                         zoomToBoundsOnClick={true}
                         animate={true}
                       >
-                        {filteredSensors.map(sensor => (
+                        {filteredMarkers.map(marker => (
                           <Marker
-                            key={sensor.id}
-                            position={sensor.position}
-                            icon={createCustomIcon(sensor.status, sensor.type)}
-                            status={sensor.status}
+                            key={marker.id}
+                            position={marker.position}
+                            icon={createCustomIcon(marker.status, marker.type)}
+                            status={marker.status}
                             eventHandlers={{
-                              click: () => setSelectedSensor(sensor)
+                              click: () => setSelectedSensor(marker)
                             }}
                           >
                             <Popup>
-                              <SensorPopup sensor={sensor} />
+                              <SensorPopup sensor={marker} />
                             </Popup>
                           </Marker>
                         ))}
                       </MarkerClusterGroup>
                     ) : (
-                      filteredSensors.map(sensor => (
+                      filteredMarkers.map(marker => (
                         <Marker
-                          key={sensor.id}
-                          position={sensor.position}
-                          icon={createCustomIcon(sensor.status, sensor.type)}
+                          key={marker.id}
+                          position={marker.position}
+                          icon={createCustomIcon(marker.status, marker.type)}
                           eventHandlers={{
-                            click: () => setSelectedSensor(sensor)
+                            click: () => setSelectedSensor(marker)
                           }}
                         >
                           <Popup>
-                            <SensorPopup sensor={sensor} />
+                            <SensorPopup sensor={marker} />
                           </Popup>
                         </Marker>
                       ))
@@ -424,14 +471,13 @@ export default function DashboardPage() {
                   </MapContainer>
                 </div>
 
-                {/* Barra de estado del mapa */}
                 <div className="px-4 py-2 bg-gray-50 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                   <span>
-                    Mostrando <strong>{filteredSensors.length}</strong> de <strong>{SENSORS_DATA.length}</strong> puntos
+                    Mostrando <strong>{filteredMarkers.length}</strong> de <strong>{markers.length}</strong> puntos
                   </span>
                   <span className="flex items-center gap-1">
                     <span className="w-2 h-2 bg-primary rounded-full animate-pulse"></span>
-                    Datos simulados — Sprint 3 conectará con API real
+                    Datos en tiempo real
                   </span>
                 </div>
               </div>
@@ -442,7 +488,7 @@ export default function DashboardPage() {
                   <div className="flex items-start justify-between mb-4">
                     <div>
                       <h3 className="text-xl font-bold text-dark">
-                        {selectedSensor.name}
+                        {selectedSensor.name || selectedSensor.codigo || 'Sensor'}
                       </h3>
                       <p className="text-sm text-gray-500 mt-0.5 flex items-center gap-1">
                         {selectedSensor.type === 'empresa'
@@ -452,8 +498,8 @@ export default function DashboardPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={`px-3 py-1 rounded-full text-sm font-bold ${STATUS_CONFIG[selectedSensor.status].bg} ${STATUS_CONFIG[selectedSensor.status].text}`}>
-                        {STATUS_CONFIG[selectedSensor.status].label}
+                      <span className={`px-3 py-1 rounded-full text-sm font-bold ${STATUS_CONFIG[selectedSensor.status]?.bg} ${STATUS_CONFIG[selectedSensor.status]?.text}`}>
+                        {STATUS_CONFIG[selectedSensor.status]?.label || selectedSensor.status}
                       </span>
                       <button
                         onClick={() => setSelectedSensor(null)}
@@ -468,15 +514,15 @@ export default function DashboardPage() {
                   {/* Métricas detalladas */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
                     {[
-                      { label: 'PM2.5', value: selectedSensor.pm25, unit: 'µg/m³', limit: 45, icon: <Wind  className="w-6 h-6" aria-label="Partículas PM2.5" /> },
-                      { label: 'PM10',  value: selectedSensor.pm10, unit: 'µg/m³', limit: 75, icon: <Gauge className="w-6 h-6" aria-label="Partículas PM10" /> },
-                      { label: 'O₃',   value: selectedSensor.o3,   unit: 'ppb',   limit: 95, icon: <Cloud className="w-6 h-6" aria-label="Ozono troposférico" /> },
+                      { label: 'PM2.5', value: selectedSensor.pm25 || selectedSensor.ultimaMedicion?.valor || 0, unit: 'µg/m³', limit: 45, icon: <Wind className="w-6 h-6" /> },
+                      { label: 'PM10', value: selectedSensor.pm10 || 0, unit: 'µg/m³', limit: 75, icon: <Gauge className="w-6 h-6" /> },
+                      { label: 'O₃', value: selectedSensor.o3 || 0, unit: 'ppb', limit: 95, icon: <Cloud className="w-6 h-6" /> },
                     ].map(item => {
-                      const pct = Math.min((item.value / item.limit) * 100, 100)
+                      const pct = Math.min((item.value / item.limit) * 100, 100);
                       const statusColor =
                         pct > 100 ? STATUS_CONFIG.CRITICO.color :
                         pct > 80  ? STATUS_CONFIG.ALTO.color :
-                        pct > 60  ? STATUS_CONFIG.MODERADO.color : STATUS_CONFIG.BUENO.color
+                        pct > 60  ? STATUS_CONFIG.MODERADO.color : STATUS_CONFIG.BUENO.color;
                       return (
                         <div key={item.label} className="text-center bg-gray-50 rounded-lg p-4">
                           <div className="mb-1 flex justify-center" style={{ color: statusColor }}>{item.icon}</div>
@@ -495,17 +541,25 @@ export default function DashboardPage() {
                             Límite: {item.limit} {item.unit}
                           </div>
                         </div>
-                      )
+                      );
                     })}
                   </div>
 
                   <div className="flex gap-3">
-                    <button className="flex-1 py-2 px-4 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary-600 transition-colors flex items-center justify-center gap-2">
-                      <BarChart2 className="w-4 h-4" aria-hidden="true" />
+                    <button
+                      disabled
+                      title="Próximamente disponible"
+                      className="flex-1 py-2 px-4 bg-gray-200 text-gray-400 rounded-lg text-sm font-semibold cursor-not-allowed flex items-center justify-center gap-2"
+                    >
+                      <BarChart2 className="w-4 h-4" />
                       Ver Historial Completo
                     </button>
-                    <button className="flex-1 py-2 px-4 border border-primary text-primary rounded-lg text-sm font-semibold hover:bg-primary hover:text-white transition-colors flex items-center justify-center gap-2">
-                      <FileText className="w-4 h-4" aria-hidden="true" />
+                    <button
+                      disabled
+                      title="Próximamente disponible"
+                      className="flex-1 py-2 px-4 border border-gray-300 text-gray-400 rounded-lg text-sm font-semibold cursor-not-allowed flex items-center justify-center gap-2"
+                    >
+                      <FileText className="w-4 h-4" />
                       Generar Reporte
                     </button>
                   </div>
@@ -517,5 +571,5 @@ export default function DashboardPage() {
         </div>
       </main>
     </div>
-  )
+  );
 }

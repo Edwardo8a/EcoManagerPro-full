@@ -8,12 +8,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Search, LayoutDashboard, ChevronDown, AlertTriangle,
   Building2, FileText, Map, LogOut, Menu, X,
-  User, Factory, Landmark, Users,
+  User, Factory, Landmark, Users, HelpCircle,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import Breadcrumbs from '../Breadcrumbs';
 
-const Header = () => {
+const Header = ({ onRestartTour }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -103,13 +103,26 @@ const Header = () => {
                 </Link>
 
                 {/* Dashboard rápido */}
-                <Link 
+                <Link
                   to={getDashboardRoute()}
                   className="flex items-center gap-2 px-3 py-1.5 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors"
                 >
                   <LayoutDashboard className="w-4 h-4" aria-hidden="true" />
                   <span className="text-sm font-medium">Mi Dashboard</span>
                 </Link>
+
+                {/* Botón Ver tutorial — visible solo cuando el dashboard lo provee */}
+                {onRestartTour && (
+                  <button
+                    onClick={onRestartTour}
+                    title="Ver tutorial"
+                    aria-label="Ver tutorial interactivo"
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                  >
+                    <HelpCircle className="w-4 h-4" aria-hidden="true" />
+                    <span className="text-sm font-medium hidden lg:inline">Ver tutorial</span>
+                  </button>
+                )}
 
                 {/* Dropdown de usuario */}
                 <div className="relative">

@@ -1,32 +1,23 @@
 // =====================================================
-// authContext.js - VERSIÓN HÍBRIDA FINAL
-// Compatible con authService del compañero + Mock fallback
+// authContext.jsx - VERSIÓN HÍBRIDA FINAL
+// Compatible con authService + Mock fallback
 // =====================================================
 import { createContext, useContext, useState, useEffect } from 'react'
+import { authService } from '../services/authService'
 
-// Importar servicio solo si existe (no falla si no está)
-let authService
-try {
-  authService = require('../services/authService').authService
-} catch (e) {
-  console.warn('authService no encontrado, usando solo modo mock')
-}
-
-// ✅ CORRECCIÓN: Agregar "export" aquí
 export const AuthContext = createContext(null)
 
 // ══════════════════════════════════════════════════
 // CONFIGURACIÓN
 // ══════════════════════════════════════════════════
 
-// ⚙️ Cambia esto a 'true' cuando tengas backend real funcionando
-const USE_REAL_API = false
+// ⚙️ Cambia a false para usar datos mock sin backend
+export const USE_REAL_API = true
 
 // ══════════════════════════════════════════════════
 // DATOS MOCK (Solo se usan si USE_REAL_API = false)
 // ══════════════════════════════════════════════════
 const MOCK_USERS = {
-  // Ciudadanos
   'ciudadano@test.com': {
     password: 'ciudadano123',
     role: 'ciudadano',
@@ -45,50 +36,13 @@ const MOCK_USERS = {
     zone: 'Zona Norte',
     avatar: null,
   },
-
-  // Empresas
   'empresa@automotriz.com': {
     password: 'empresa123',
     role: 'empresa',
     name: 'Planta Automotriz Querétaro',
     id: 'EMP-001',
     email: 'empresa@automotriz.com',
-    empresaData: {
-      razonSocial: 'Planta Automotriz Querétaro SA de CV',
-      rfc: 'PAQ890123ABC',
-      giro: 'Manufactura Automotriz',
-      direccion: 'Zona Industrial Norte #450',
-      telefono: '442-123-4567',
-      pm25: 110,
-      pm10: 165,
-      o3: 70,
-      status: 'CRITICO',
-      sensoresAsignados: ['SEN-002'],
-      fechaRegistro: '2024-01-15',
-    },
   },
-  'textil@empresa.com': {
-    password: 'textil123',
-    role: 'empresa',
-    name: 'Fábrica Textil Querétaro',
-    id: 'EMP-004',
-    email: 'textil@empresa.com',
-    empresaData: {
-      razonSocial: 'Textiles del Centro SA',
-      rfc: 'TDC780923XYZ',
-      giro: 'Manufactura Textil',
-      direccion: 'Centro Industrial #220',
-      telefono: '442-234-5678',
-      pm25: 72,
-      pm10: 105,
-      o3: 48,
-      status: 'ALTO',
-      sensoresAsignados: ['SEN-012'],
-      fechaRegistro: '2023-08-20',
-    },
-  },
-
-  // Gobierno
   'gobierno@sjr.gob.mx': {
     password: 'gobierno123',
     role: 'gobierno',
@@ -110,17 +64,25 @@ const MOCK_USERS = {
 }
 
 // ══════════════════════════════════════════════════
+// DASHBOARD MAP — sincronizado con App.jsx
+// ══════════════════════════════════════════════════
+const DASHBOARD_MAP = {
+  ciudadano: '/dashboard/ciudadano',
+  empresa:   '/dashboard/empresa',
+  gobierno:  '/dashboard/gobierno',
+  admin:     '/dashboard/gobierno',
+}
+
+// ══════════════════════════════════════════════════
 // PROVIDER
 // ══════════════════════════════════════════════════
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+  const [user, setUser]       = useState(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [error, setError]     = useState(null)
 
-  // ── Cargar usuario al montar ──
   useEffect(() => {
-    if (USE_REAL_API && authService) {
-      // Modo API: verificar token
+    if (USE_REAL_API) {
       const token = localStorage.getItem('token')
       if (token) {
         loadUserFromAPI()
@@ -128,20 +90,15 @@ export function AuthProvider({ children }) {
         setLoading(false)
       }
     } else {
-      // Modo Mock: verificar localStorage
       const storedUser = localStorage.getItem('ecomanager_user')
       if (storedUser) {
-        try {
-          setUser(JSON.parse(storedUser))
-        } catch (e) {
-          localStorage.removeItem('ecomanager_user')
-        }
+        try { setUser(JSON.parse(storedUser)) }
+        catch { localStorage.removeItem('ecomanager_user') }
       }
       setLoading(false)
     }
   }, [])
 
-  // ── Cargar usuario desde API (authService del compañero) ──
   const loadUserFromAPI = async () => {
     try {
       const userData = await authService.getCurrentUser()
@@ -155,39 +112,21 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // ══════════════════════════════════════════════════
-  // LOGIN
-  // ══════════════════════════════════════════════════
+  // ══ LOGIN ══
   const login = async (email, password) => {
     try {
       setError(null)
-
-      if (USE_REAL_API && authService) {
-        // ─── MODO API REAL (authService del compañero) ───
+      if (USE_REAL_API) {
         const data = await authService.login({ email, password })
-        
-        // authService del compañero devuelve: { user, token }
         setUser(data.user)
         return data
-
       } else {
-        // ─── MODO MOCK ───
         const mockUser = MOCK_USERS[email]
-
-        if (!mockUser) {
-          throw new Error('Usuario no encontrado')
-        }
-
-        if (mockUser.password !== password) {
-          throw new Error('Contraseña incorrecta')
-        }
-
-        // Crear objeto sin password
+        if (!mockUser)                  throw new Error('Usuario no encontrado')
+        if (mockUser.password !== password) throw new Error('Contraseña incorrecta')
         const { password: _, ...userData } = mockUser
-
         setUser(userData)
         localStorage.setItem('ecomanager_user', JSON.stringify(userData))
-
         return { user: userData, token: 'mock-token-' + Date.now() }
       }
     } catch (err) {
@@ -196,46 +135,21 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // ══════════════════════════════════════════════════
-  // REGISTER
-  // ══════════════════════════════════════════════════
+  // ══ REGISTER ══
   const register = async (userData) => {
     try {
       setError(null)
-
-      if (USE_REAL_API && authService) {
-        // ─── MODO API REAL (authService del compañero) ───
+      if (USE_REAL_API) {
         const data = await authService.register(userData)
-        
-        // authService del compañero devuelve: { user, token }
         setUser(data.user)
         return data
-
       } else {
-        // ─── MODO MOCK (solo ciudadanos) ───
         const { name, email, password, zone } = userData
-
-        // Verificar que el email no exista
-        if (MOCK_USERS[email]) {
-          throw new Error('Este correo ya está registrado')
-        }
-
-        // Crear nuevo ciudadano
-        const newUser = {
-          role: 'ciudadano',
-          name,
-          email,
-          zone,
-          id: `CIU-${Date.now()}`,
-          avatar: null,
-        }
-
-        // Guardar en MOCK_USERS (simular BD)
+        if (MOCK_USERS[email]) throw new Error('Este correo ya está registrado')
+        const newUser = { role: 'ciudadano', name, email, zone, id: `CIU-${Date.now()}`, avatar: null }
         MOCK_USERS[email] = { ...newUser, password }
-
         setUser(newUser)
         localStorage.setItem('ecomanager_user', JSON.stringify(newUser))
-
         return { user: newUser, token: 'mock-token-' + Date.now() }
       }
     } catch (err) {
@@ -244,16 +158,12 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // ══════════════════════════════════════════════════
-  // LOGOUT
-  // ══════════════════════════════════════════════════
+  // ══ LOGOUT ══
   const logout = async () => {
     try {
-      if (USE_REAL_API && authService) {
-        // authService del compañero maneja la limpieza del token
+      if (USE_REAL_API) {
         await authService.logout()
       } else {
-        // Modo mock: solo limpiar localStorage
         localStorage.removeItem('ecomanager_user')
       }
     } catch (err) {
@@ -264,65 +174,25 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // ══════════════════════════════════════════════════
-  // HELPERS DE ROLES
-  // ══════════════════════════════════════════════════
-
-  /**
-   * Verifica si el usuario tiene un rol específico
-   * @param {string} role - 'ciudadano' | 'empresa' | 'gobierno'
-   * @returns {boolean}
-   */
-  const hasRole = (role) => {
-    return user?.role === role
-  }
-
-  /**
-   * Verifica si el usuario tiene alguno de los roles proporcionados
-   * @param {string[]} roles - Array de roles permitidos
-   * @returns {boolean}
-   */
-  const hasAnyRole = (roles) => {
-    return roles.includes(user?.role)
-  }
-
-  /**
-   * Obtiene el dashboard correspondiente según el rol del usuario
-   * @returns {string} Ruta del dashboard
-   */
+  // ══ HELPERS DE ROLES ══
+  const hasRole     = (role)  => user?.role === role
+  const hasAnyRole  = (roles) => roles.includes(user?.role)
   const getDashboardRoute = () => {
     if (!user) return '/login'
-
-    const dashboardMap = {
-      ciudadano: '/dashboard/ciudadano',
-      empresa: '/dashboard/empresa',
-      gobierno: '/dashboard/gobierno',
-    }
-
-    return dashboardMap[user.role] || '/dashboard'
+    return DASHBOARD_MAP[user.role] || '/dashboard'
   }
 
-  // ══════════════════════════════════════════════════
-  // CONTEXT VALUE
-  // ══════════════════════════════════════════════════
   const value = {
-    // Estado
     user,
     loading,
     error,
     isAuthenticated: !!user,
-
-    // Métodos principales
     login,
     register,
     logout,
-
-    // Helpers de roles
     hasRole,
     hasAnyRole,
     getDashboardRoute,
-
-    // Información del modo
     isUsingMockData: !USE_REAL_API,
   }
 
@@ -334,9 +204,7 @@ export function AuthProvider({ children }) {
 // ══════════════════════════════════════════════════
 export function useAuth() {
   const context = useContext(AuthContext)
-  if (!context) {
-    throw new Error('useAuth debe usarse dentro de AuthProvider')
-  }
+  if (!context) throw new Error('useAuth debe usarse dentro de AuthProvider')
   return context
 }
 
@@ -345,29 +213,30 @@ export function useAuth() {
 // ══════════════════════════════════════════════════
 export const ROLES = {
   CIUDADANO: 'ciudadano',
-  EMPRESA: 'empresa',
-  GOBIERNO: 'gobierno',
+  EMPRESA:   'empresa',
+  GOBIERNO:  'gobierno',
+  ADMIN:     'admin',
 }
 
 export const ROLE_LABELS = {
   ciudadano: 'Ciudadano',
-  empresa: 'Empresa',
-  gobierno: 'Gobierno',
+  empresa:   'Empresa',
+  gobierno:  'Gobierno',
+  admin:     'Administrador',
 }
 
 export const ROLE_COLORS = {
   ciudadano: 'bg-blue-100 text-blue-700',
-  empresa: 'bg-purple-100 text-purple-700',
-  gobierno: 'bg-green-100 text-green-700',
+  empresa:   'bg-purple-100 text-purple-700',
+  gobierno:  'bg-green-100 text-green-700',
+  admin:     'bg-red-100 text-red-700',
 }
 
 export const ROLE_DESCRIPTIONS = {
   ciudadano: 'Acceso a reportes personales y consulta de datos ambientales públicos',
-  empresa: 'Acceso a métricas propias, reportes regulatorios y quejas ciudadanas',
-  gobierno: 'Acceso completo: administración de empresas, todos los reportes y métricas consolidadas',
+  empresa:   'Acceso a métricas propias, reportes regulatorios y quejas ciudadanas',
+  gobierno:  'Acceso completo: administración de empresas, todos los reportes y métricas consolidadas',
+  admin:     'Acceso total al sistema',
 }
 
-// ══════════════════════════════════════════════════
-// EXPORTAR USUARIOS MOCK (solo para desarrollo/testing)
-// ══════════════════════════════════════════════════
 export { MOCK_USERS }

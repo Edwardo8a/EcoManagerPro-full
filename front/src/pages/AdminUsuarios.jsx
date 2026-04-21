@@ -1,12 +1,15 @@
 // =====================================================
 // AdminUsuarios.jsx - Panel CRUD de Usuarios
 // Solo para rol: gobierno — Crear, Editar, Activar/Desactivar, Eliminar
+// VERSIÓN CON API REAL - CON SELECTOR DE EMPRESAS
 // =====================================================
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/authContext'
 import Header from '../components/sections/Header'
 import Modal from '../components/Modal'
+import { adminUsuariosAPI } from '../services/adminService'
+import { adminEmpresasAPI } from '../services/adminService'
 
 // ── IMPORTS LUCIDE ──
 import {
@@ -24,71 +27,8 @@ import {
   Landmark,
   UserCheck,
   UserX,
+  Building2,
 } from 'lucide-react'
-
-// ── DATOS MOCK ──
-const USUARIOS_MOCK = [
-  {
-    id: 'USR-001',
-    nombre: 'María González López',
-    email: 'maria.gonzalez@gmail.com',
-    rol: 'ciudadano',
-    zona: 'Centro',
-    rfc: '',
-    activo: true,
-    fechaRegistro: '2025-01-10',
-  },
-  {
-    id: 'USR-002',
-    nombre: 'Carlos Reyes Martínez',
-    email: 'carlos.reyes@hotmail.com',
-    rol: 'ciudadano',
-    zona: 'Norte',
-    rfc: '',
-    activo: true,
-    fechaRegistro: '2025-02-14',
-  },
-  {
-    id: 'USR-003',
-    nombre: 'Planta Automotriz Querétaro SA',
-    email: 'contacto@automotriz.com',
-    rol: 'empresa',
-    zona: '',
-    rfc: 'PAQ890123ABC',
-    activo: true,
-    fechaRegistro: '2024-01-15',
-  },
-  {
-    id: 'USR-004',
-    nombre: 'Cementera San Juan SA',
-    email: 'admin@cementera.com',
-    rol: 'empresa',
-    zona: '',
-    rfc: 'CSJ780923XYZ',
-    activo: false,
-    fechaRegistro: '2023-11-20',
-  },
-  {
-    id: 'USR-005',
-    nombre: 'Ing. Roberto Vásquez',
-    email: 'gobierno@sjr.gob.mx',
-    rol: 'gobierno',
-    zona: '',
-    rfc: '',
-    activo: true,
-    fechaRegistro: '2023-06-01',
-  },
-  {
-    id: 'USR-006',
-    nombre: 'Ana Lucía Pérez Torres',
-    email: 'ana.perez@outlook.com',
-    rol: 'ciudadano',
-    zona: 'Sur',
-    rfc: '',
-    activo: false,
-    fechaRegistro: '2025-03-22',
-  },
-]
 
 // RFC mexicano: 3–4 letras (incluye Ñ y &) + 6 dígitos + 3 alfanuméricos
 const RFC_REGEX = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/i
@@ -115,7 +55,7 @@ const ROL_CONFIG = {
 // ── COMPONENTES AUXILIARES ──
 
 const UsuarioRow = ({ usuario, onView, onEdit, onToggleStatus, onDelete }) => {
-  const rol = ROL_CONFIG[usuario.rol]
+  const rol = ROL_CONFIG[usuario.rol] || ROL_CONFIG.ciudadano
 
   return (
     <motion.tr
@@ -127,24 +67,20 @@ const UsuarioRow = ({ usuario, onView, onEdit, onToggleStatus, onDelete }) => {
         <p className="font-semibold text-dark text-sm">{usuario.nombre}</p>
         <p className="text-xs text-gray-400">{usuario.email}</p>
       </td>
-
       <td className="px-4 py-3">
         <span className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full border ${rol.badge}`}>
           {rol.icon} {rol.label}
         </span>
       </td>
-
       <td className="px-4 py-3">
         {usuario.rfc
           ? <span className="font-mono text-xs text-gray-700">{usuario.rfc}</span>
           : <span className="text-gray-300 text-sm">—</span>
         }
       </td>
-
       <td className="px-4 py-3 text-sm text-gray-600">
         {usuario.zona || <span className="text-gray-300">—</span>}
       </td>
-
       <td className="px-4 py-3 text-center">
         <span className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full ${
           usuario.activo ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
@@ -155,7 +91,6 @@ const UsuarioRow = ({ usuario, onView, onEdit, onToggleStatus, onDelete }) => {
           }
         </span>
       </td>
-
       <td className="px-4 py-3">
         <div className="flex gap-2 flex-wrap">
           <button
@@ -198,9 +133,11 @@ const UsuarioRow = ({ usuario, onView, onEdit, onToggleStatus, onDelete }) => {
 
 // ── COMPONENTE PRINCIPAL ──
 export default function AdminUsuarios() {
-  useAuth() // Verifica sesión activa; el ProtectedRoute ya garantiza rol gobierno
-
-  const [usuarios, setUsuarios] = useState(USUARIOS_MOCK)
+  const { user } = useAuth()
+  const [usuarios, setUsuarios] = useState([])
+  const [empresas, setEmpresas] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadingEmpresas, setLoadingEmpresas] = useState(false)
 
   // Modales
   const [showFormModal, setShowFormModal] = useState(false)
@@ -214,10 +151,53 @@ export default function AdminUsuarios() {
   const [filterStatus, setFilterStatus] = useState('todos')
   const [searchQuery, setSearchQuery] = useState('')
 
-  // Estado del formulario
-  const FORM_EMPTY = { nombre: '', email: '', password: '', rol: 'ciudadano', zona: '', rfc: '' }
+  // Estado del formulario - AGREGADO empresa_id
+  const FORM_EMPTY = { nombre: '', email: '', password: '', rol: 'ciudadano', zona: '', rfc: '', empresa_id: '' }
   const [form, setForm] = useState(FORM_EMPTY)
   const [formErrors, setFormErrors] = useState({})
+  const [formLoading, setFormLoading] = useState(false)
+
+  // Cargar usuarios al montar
+  useEffect(() => {
+    cargarUsuarios()
+    cargarEmpresas()
+  }, [])
+
+  const cargarUsuarios = async () => {
+    setLoading(true)
+    try {
+      const response = await adminUsuariosAPI.getAll({
+        rol: filterRol !== 'todos' ? filterRol : undefined,
+        activo: filterStatus === 'activos' ? true : filterStatus === 'inactivos' ? false : undefined,
+        search: searchQuery || undefined,
+        limit: 100
+      })
+      setUsuarios(response.usuarios || [])
+    } catch (error) {
+      console.error('Error cargando usuarios:', error)
+      setFeedbackModal({ open: true, message: error.message || 'Error al cargar usuarios' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Cargar lista de empresas para el desplegable
+  const cargarEmpresas = async () => {
+    setLoadingEmpresas(true)
+    try {
+      const response = await adminEmpresasAPI.getAll({ limit: 100 })
+      setEmpresas(response.empresas || [])
+    } catch (error) {
+      console.error('Error cargando empresas:', error)
+    } finally {
+      setLoadingEmpresas(false)
+    }
+  }
+
+  // Recargar cuando cambian los filtros
+  useEffect(() => {
+    cargarUsuarios()
+  }, [filterRol, filterStatus, searchQuery])
 
   // ── Handlers ──
 
@@ -237,6 +217,7 @@ export default function AdminUsuarios() {
       rol: usuario.rol,
       zona: usuario.zona || '',
       rfc: usuario.rfc || '',
+      empresa_id: usuario.empresa_id || '',
     })
     setFormErrors({})
     setShowFormModal(true)
@@ -253,15 +234,12 @@ export default function AdminUsuarios() {
       errors.email = 'El email es requerido'
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
       errors.email = 'Formato de email inválido'
-    } else {
-      const duplicate = usuarios.find(
-        u => u.email.toLowerCase() === form.email.toLowerCase() && u.id !== editingUsuario?.id
-      )
-      if (duplicate) errors.email = 'Este email ya está registrado'
     }
 
     if (!editingUsuario && !form.password) {
       errors.password = 'La contraseña es requerida'
+    } else if (form.password && form.password.length < 6) {
+      errors.password = 'La contraseña debe tener al menos 6 caracteres'
     }
 
     if (form.rol === 'empresa') {
@@ -270,12 +248,15 @@ export default function AdminUsuarios() {
       } else if (!RFC_REGEX.test(form.rfc)) {
         errors.rfc = 'Formato inválido (ej: ABC123456XY1)'
       }
+      if (!form.empresa_id) {
+        errors.empresa_id = 'Debes seleccionar una empresa para este usuario'
+      }
     }
 
     return errors
   }
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault()
     const errors = validateForm()
     if (Object.keys(errors).length > 0) {
@@ -283,28 +264,33 @@ export default function AdminUsuarios() {
       return
     }
 
-    if (editingUsuario) {
-      setUsuarios(prev => prev.map(u =>
-        u.id === editingUsuario.id
-          ? { ...u, nombre: form.nombre, email: form.email, rol: form.rol, zona: form.zona, rfc: form.rfc }
-          : u
-      ))
-      setFeedbackModal({ open: true, message: `Usuario "${form.nombre}" actualizado exitosamente.` })
-    } else {
-      const nuevo = {
-        id: `USR-${String(usuarios.length + 1).padStart(3, '0')}`,
+    setFormLoading(true)
+    try {
+      const usuarioData = {
         nombre: form.nombre,
         email: form.email,
         rol: form.rol,
-        zona: form.rol === 'ciudadano' ? form.zona : '',
-        rfc: form.rol === 'empresa' ? form.rfc.toUpperCase() : '',
-        activo: true,
-        fechaRegistro: new Date().toISOString().split('T')[0],
+        ...(form.rol === 'empresa' && { rfc: form.rfc, empresa_id: form.empresa_id }),
+        ...(form.rol === 'ciudadano' && { zona: form.zona }),
       }
-      setUsuarios(prev => [nuevo, ...prev])
-      setFeedbackModal({ open: true, message: `Usuario "${form.nombre}" creado exitosamente.` })
+
+      if (editingUsuario) {
+        await adminUsuariosAPI.update(editingUsuario.id, usuarioData)
+        setFeedbackModal({ open: true, message: `Usuario "${form.nombre}" actualizado exitosamente.` })
+      } else {
+        await adminUsuariosAPI.create({
+          ...usuarioData,
+          password: form.password,
+        })
+        setFeedbackModal({ open: true, message: `Usuario "${form.nombre}" creado exitosamente.` })
+      }
+      setShowFormModal(false)
+      cargarUsuarios()
+    } catch (error) {
+      setFeedbackModal({ open: true, message: error.message || 'Error al guardar usuario' })
+    } finally {
+      setFormLoading(false)
     }
-    setShowFormModal(false)
   }
 
   const handleToggleStatus = (usuario) => {
@@ -313,14 +299,18 @@ export default function AdminUsuarios() {
       open: true,
       danger: false,
       message: `¿Confirmar ${accion} al usuario "${usuario.nombre}"?`,
-      action: () => {
-        setUsuarios(prev => prev.map(u =>
-          u.id === usuario.id ? { ...u, activo: !u.activo } : u
-        ))
-        setFeedbackModal({
-          open: true,
-          message: `Usuario ${usuario.activo ? 'desactivado' : 'activado'} correctamente.`,
-        })
+      action: async () => {
+        try {
+          if (usuario.activo) {
+            await adminUsuariosAPI.delete(usuario.id, false)
+          } else {
+            await adminUsuariosAPI.update(usuario.id, { activo: true })
+          }
+          setFeedbackModal({ open: true, message: `Usuario ${usuario.activo ? 'desactivado' : 'activado'} correctamente.` })
+          cargarUsuarios()
+        } catch (error) {
+          setFeedbackModal({ open: true, message: error.message || 'Error al cambiar estado' })
+        }
       },
     })
   }
@@ -330,27 +320,31 @@ export default function AdminUsuarios() {
       open: true,
       danger: true,
       message: `¿Eliminar permanentemente a "${usuario.nombre}"? Esta acción no se puede deshacer.`,
-      action: () => {
-        setUsuarios(prev => prev.filter(u => u.id !== usuario.id))
-        setFeedbackModal({ open: true, message: `Usuario "${usuario.nombre}" eliminado del sistema.` })
+      action: async () => {
+        try {
+          await adminUsuariosAPI.delete(usuario.id, true)
+          setFeedbackModal({ open: true, message: `Usuario "${usuario.nombre}" eliminado del sistema.` })
+          cargarUsuarios()
+        } catch (error) {
+          setFeedbackModal({ open: true, message: error.message || 'Error al eliminar usuario' })
+        }
       },
     })
   }
 
-  // ── Pipeline de filtros ──
-  const filteredUsuarios = usuarios
-    .filter(u => filterRol === 'todos' || u.rol === filterRol)
-    .filter(u => {
-      if (filterStatus === 'activos') return u.activo
-      if (filterStatus === 'inactivos') return !u.activo
-      return true
-    })
-    .filter(u =>
-      u.nombre.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      u.email.toLowerCase().includes(searchQuery.toLowerCase())
+  // Mostrar loading
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Header />
+        <div className="container-custom py-8 text-center">
+          <div className="spinner mx-auto mb-4" />
+          <p className="text-gray-500">Cargando usuarios...</p>
+        </div>
+      </div>
     )
+  }
 
-  // ── Render ──
   return (
     <div className="min-h-screen bg-gray-50">
       <Header />
@@ -437,7 +431,7 @@ export default function AdminUsuarios() {
               {/* Contador */}
               <div className="flex items-end">
                 <div className="text-center w-full">
-                  <div className="text-3xl font-extrabold text-primary">{filteredUsuarios.length}</div>
+                  <div className="text-3xl font-extrabold text-primary">{usuarios.length}</div>
                   <p className="text-xs text-gray-500 font-semibold">Usuarios encontrados</p>
                 </div>
               </div>
@@ -460,7 +454,7 @@ export default function AdminUsuarios() {
                 </thead>
                 <tbody>
                   <AnimatePresence>
-                    {filteredUsuarios.map(usuario => (
+                    {usuarios.map(usuario => (
                       <UsuarioRow
                         key={usuario.id}
                         usuario={usuario}
@@ -474,7 +468,7 @@ export default function AdminUsuarios() {
                 </tbody>
               </table>
 
-              {filteredUsuarios.length === 0 && (
+              {usuarios.length === 0 && (
                 <div className="text-center py-12">
                   <Users className="w-16 h-16 text-gray-300 mx-auto mb-4" aria-hidden="true" />
                   <p className="text-gray-500">No se encontraron usuarios</p>
@@ -547,29 +541,27 @@ export default function AdminUsuarios() {
               )}
             </div>
 
-            {/* Contraseña — solo al crear */}
-            {!editingUsuario && (
-              <div>
-                <label htmlFor="f-password" className="block text-sm font-semibold text-gray-700 mb-2">
-                  Contraseña *
-                </label>
-                <input
-                  id="f-password"
-                  type="password"
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none ${
-                    formErrors.password ? 'border-red-400 bg-red-50' : 'border-gray-200'
-                  }`}
-                  placeholder="Mínimo 8 caracteres"
-                />
-                {formErrors.password && (
-                  <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" aria-hidden="true" /> {formErrors.password}
-                  </p>
-                )}
-              </div>
-            )}
+            {/* Contraseña */}
+            <div>
+              <label htmlFor="f-password" className="block text-sm font-semibold text-gray-700 mb-2">
+                {editingUsuario ? 'Nueva Contraseña (opcional)' : 'Contraseña *'}
+              </label>
+              <input
+                id="f-password"
+                type="password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none ${
+                  formErrors.password ? 'border-red-400 bg-red-50' : 'border-gray-200'
+                }`}
+                placeholder="Mínimo 6 caracteres"
+              />
+              {formErrors.password && (
+                <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3" aria-hidden="true" /> {formErrors.password}
+                </p>
+              )}
+            </div>
 
             {/* Rol */}
             <div>
@@ -579,7 +571,7 @@ export default function AdminUsuarios() {
               <select
                 id="f-rol"
                 value={form.rol}
-                onChange={(e) => setForm({ ...form, rol: e.target.value, rfc: '', zona: '' })}
+                onChange={(e) => setForm({ ...form, rol: e.target.value, rfc: '', zona: '', empresa_id: '' })}
                 className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none bg-white"
               >
                 <option value="ciudadano">Ciudadano</option>
@@ -590,30 +582,68 @@ export default function AdminUsuarios() {
 
             {/* RFC — solo para empresa */}
             {form.rol === 'empresa' && (
-              <div>
-                <label htmlFor="f-rfc" className="block text-sm font-semibold text-gray-700 mb-2">
-                  RFC *
-                </label>
-                <input
-                  id="f-rfc"
-                  type="text"
-                  value={form.rfc}
-                  onChange={(e) => setForm({ ...form, rfc: e.target.value.toUpperCase() })}
-                  maxLength={13}
-                  className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none font-mono ${
-                    formErrors.rfc ? 'border-red-400 bg-red-50' : 'border-gray-200'
-                  }`}
-                  placeholder="ABC123456XY1"
-                />
-                {formErrors.rfc && (
-                  <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" aria-hidden="true" /> {formErrors.rfc}
+              <>
+                <div>
+                  <label htmlFor="f-rfc" className="block text-sm font-semibold text-gray-700 mb-2">
+                    RFC *
+                  </label>
+                  <input
+                    id="f-rfc"
+                    type="text"
+                    value={form.rfc}
+                    onChange={(e) => setForm({ ...form, rfc: e.target.value.toUpperCase() })}
+                    maxLength={13}
+                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none font-mono ${
+                      formErrors.rfc ? 'border-red-400 bg-red-50' : 'border-gray-200'
+                    }`}
+                    placeholder="ABC123456XY1"
+                  />
+                  {formErrors.rfc && (
+                    <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3" aria-hidden="true" /> {formErrors.rfc}
+                    </p>
+                  )}
+                  <p className="text-xs text-gray-400 mt-1">
+                    3–4 letras + 6 dígitos + 3 alfanuméricos (12–13 caracteres)
                   </p>
-                )}
-                <p className="text-xs text-gray-400 mt-1">
-                  3–4 letras + 6 dígitos + 3 alfanuméricos (12–13 caracteres)
-                </p>
-              </div>
+                </div>
+
+                {/* Selector de Empresa - NUEVO */}
+                <div>
+                  <label htmlFor="f-empresa" className="block text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1">
+                    <Building2 className="w-4 h-4 text-gray-400" aria-hidden="true" />
+                    Empresa Asignada *
+                  </label>
+                  <select
+                    id="f-empresa"
+                    value={form.empresa_id || ''}
+                    onChange={(e) => setForm({ ...form, empresa_id: e.target.value })}
+                    required
+                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none bg-white ${
+                      formErrors.empresa_id ? 'border-red-400 bg-red-50' : 'border-gray-200'
+                    }`}
+                  >
+                    <option value="">Selecciona una empresa...</option>
+                    {loadingEmpresas ? (
+                      <option disabled>Cargando empresas...</option>
+                    ) : (
+                      empresas.map(emp => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.nombre || emp.razon_social} - {emp.rfc || 'Sin RFC'}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                  {formErrors.empresa_id && (
+                    <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3" aria-hidden="true" /> {formErrors.empresa_id}
+                    </p>
+                  )}
+                  <p className="text-xs text-gray-400 mt-1">
+                    Selecciona la empresa a la que pertenece este usuario
+                  </p>
+                </div>
+              </>
             )}
 
             {/* Zona — solo para ciudadano */}
@@ -650,9 +680,17 @@ export default function AdminUsuarios() {
             </button>
             <button
               type="submit"
-              className="flex-1 bg-primary hover:bg-primary-600 text-white font-bold py-3 rounded-lg transition-colors"
+              disabled={formLoading}
+              className="flex-1 bg-primary hover:bg-primary-600 text-white font-bold py-3 rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              {editingUsuario ? 'Guardar Cambios' : 'Crear Usuario'}
+              {formLoading ? (
+                <>
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  Guardando...
+                </>
+              ) : (
+                editingUsuario ? 'Guardar Cambios' : 'Crear Usuario'
+              )}
             </button>
           </div>
         </form>
@@ -671,11 +709,9 @@ export default function AdminUsuarios() {
         size="max-w-lg"
       >
         {viewingUsuario && (() => {
-          const rol = ROL_CONFIG[viewingUsuario.rol]
+          const rol = ROL_CONFIG[viewingUsuario.rol] || ROL_CONFIG.ciudadano
           return (
             <div className="space-y-5">
-
-              {/* Badges */}
               <div className="flex items-center gap-3 flex-wrap">
                 <span className={`inline-flex items-center gap-1 text-xs font-bold px-3 py-1 rounded-full border ${rol.badge}`}>
                   {rol.icon} {rol.label}
@@ -685,10 +721,9 @@ export default function AdminUsuarios() {
                 }`}>
                   {viewingUsuario.activo ? 'Activo' : 'Inactivo'}
                 </span>
-                <span className="text-xs text-gray-400 font-mono ml-auto">{viewingUsuario.id}</span>
+                <span className="text-xs text-gray-400 font-mono ml-auto">{viewingUsuario.id?.slice(0, 8)}...</span>
               </div>
 
-              {/* Campos */}
               <div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
                 <div className="sm:col-span-2">
                   <p className="text-xs text-gray-400 font-semibold uppercase mb-1">Nombre Completo</p>
@@ -700,7 +735,7 @@ export default function AdminUsuarios() {
                 </div>
                 <div>
                   <p className="text-xs text-gray-400 font-semibold uppercase mb-1">Fecha de Registro</p>
-                  <p className="text-sm text-dark">{viewingUsuario.fechaRegistro}</p>
+                  <p className="text-sm text-dark">{viewingUsuario.created_at ? new Date(viewingUsuario.created_at).toLocaleDateString() : '—'}</p>
                 </div>
                 {viewingUsuario.rfc && (
                   <div>
@@ -712,6 +747,15 @@ export default function AdminUsuarios() {
                   <div>
                     <p className="text-xs text-gray-400 font-semibold uppercase mb-1">Zona</p>
                     <p className="text-sm text-dark">{viewingUsuario.zona}</p>
+                  </div>
+                )}
+                {viewingUsuario.empresa_id && (
+                  <div className="sm:col-span-2">
+                    <p className="text-xs text-gray-400 font-semibold uppercase mb-1">Empresa Asignada</p>
+                    <p className="text-sm text-dark flex items-center gap-1">
+                      <Building2 className="w-4 h-4 text-primary" />
+                      {empresas.find(e => e.id === viewingUsuario.empresa_id)?.nombre || viewingUsuario.empresa_id}
+                    </p>
                   </div>
                 )}
               </div>

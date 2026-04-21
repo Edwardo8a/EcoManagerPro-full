@@ -1,13 +1,45 @@
 import { MongoClient } from 'mongodb';
+import { mongoConfig } from '../config/database.js';
 
-const MONGO_URL = process.env.MONGO_URL || 'mongodb://mongouser:mongopass123@192.168.0.45:27018/?authSource=admin';
-const MONGO_DB  = process.env.MONGO_DB  || 'chatbot';
+let cachedClient = null;
+let cachedDb = null;
 
 export async function getCollection(name) {
-  const client = new MongoClient(MONGO_URL, {
+  if (cachedClient && cachedDb) {
+    return { client: cachedClient, col: cachedDb.collection(name) };
+  }
+  
+  const client = new MongoClient(mongoConfig.url, {
     serverSelectionTimeoutMS: 5000,
     connectTimeoutMS: 5000,
   });
+  
   await client.connect();
-  return { client, col: client.db(MONGO_DB).collection(name) };
+  cachedClient = client;
+  cachedDb = client.db(mongoConfig.db);
+  
+  return { client, col: cachedDb.collection(name) };
+}
+
+export async function closeConnection() {
+  if (cachedClient) {
+    await cachedClient.close();
+    cachedClient = null;
+    cachedDb = null;
+  }
+}
+
+export async function getConversacion(chatId) {
+  const { col } = await getCollection('conversaciones');
+  return await col.findOne({ chatId });
+}
+
+export async function saveConversacion(chatId, data) {
+  const { col } = await getCollection('conversaciones');
+  return await col.updateOne({ chatId }, { $set: { ...data, updated_at: new Date().toISOString() } }, { upsert: true });
+}
+
+export async function getEvidencias(folio) {
+  const { col } = await getCollection('evidencias');
+  return await col.findOne({ folio });
 }
