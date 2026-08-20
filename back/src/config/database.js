@@ -1,22 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
-import dotenv from 'dotenv';
-dotenv.config();
+import config from './config.js';
 
-// Verificar que las variables de entorno existen
-if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-  console.error('❌ ERROR: Faltan variables de entorno SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY');
-  process.exit(1);
+if (!config.supabase.url || config.supabase.url.includes('your-project')) {
+  console.warn('⚠️ ADVERTENCIA: SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY no configurados en .env');
 }
 
-export const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
+export const supabase = createClient(config.supabase.url, config.supabase.serviceRoleKey);
 
 console.log('✅ Supabase cliente inicializado');
 
-// Configuración de MongoDB
-export const mongoConfig = {
-  url: process.env.MONGO_URL || 'mongodb://mongouser:mongopass123@192.168.0.45:27018/?authSource=admin',
-  db: process.env.MONGO_DB || 'chatbot'
-};
+// Configuración de MongoDB desde Singleton Config
+export const mongoConfig = config.mongo;

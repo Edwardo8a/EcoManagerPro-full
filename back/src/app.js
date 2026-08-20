@@ -2,39 +2,36 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import routes from './routes/index.js';
+import config from './config/config.js';
 
 const app = express();
 
 // Seguridad: helmet configura cabeceras HTTP seguras
 app.use(helmet());
 
-// ==================== CONFIGURACIÓN CORS ====================
-// URL base para construir enlaces (sin múltiples URLs)
-const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
+// ==================== CONFIGURACIÓN CORS (PERMISIVA PARA TRYCLOUDFLARE Y LOCAL) ====================
+const allowedOrigins = config.corsOrigins || [];
 
-// Dominios permitidos para CORS
-const allowedOrigins = process.env.CORS_ORIGINS
-  ? process.env.CORS_ORIGINS.split(',').map(url => url.trim())
-  : ['http://localhost:5173', 'http://localhost:3000', 'http://localhost:3001'];
-
-// Función para validar orígenes
 const corsOptions = {
   origin: function (origin, callback) {
-    // Permitir solicitudes sin origen (como Postman, mobile apps)
+    // Si no hay origin (ej. llamadas cURL, servidores), permitir
     if (!origin) return callback(null, true);
     
-    // En desarrollo, permitir todos los orígenes locales
-    if (process.env.NODE_ENV !== 'production') {
+    // Permitir dinámicamente cualquier túnel de Cloudflare, localhost o IP local
+    if (
+      origin.endsWith('.trycloudflare.com') || 
+      origin.includes('localhost') || 
+      origin.includes('127.0.0.1')
+    ) {
       return callback(null, true);
     }
     
-    // En producción, validar contra lista blanca
-    if (allowedOrigins.indexOf(origin) !== -1) {
-      callback(null, true);
-    } else {
-      console.warn(`CORS bloqueado: ${origin}`);
-      callback(new Error('No permitido por CORS'));
+    if (config.env !== 'production' || allowedOrigins.indexOf(origin) !== -1) {
+      return callback(null, true);
     }
+
+    console.warn(`CORS bloqueado: ${origin}`);
+    callback(new Error('No permitido por CORS'));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],

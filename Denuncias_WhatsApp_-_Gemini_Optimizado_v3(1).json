@@ -1,0 +1,1329 @@
+{
+  "name": "Denuncias WhatsApp - Gemini Optimizado v3",
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.esFormularioWeb }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "web-form-check"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [
+        48,
+        208
+      ],
+      "id": "3555d6f5-ad84-440c-b3c1-821eb7dfc7f3",
+      "name": "¿Es Formulario Web?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.fuente }}",
+              "rightValue": "web",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "fuente-web-check"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [
+        2736,
+        304
+      ],
+      "id": "3755bc2e-8d13-48af-9886-5f6f6a883fab",
+      "name": "¿Fuente Web?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, idSeguimiento: $json.idSeguimiento, mensaje: 'Denuncia registrada correctamente' }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2960,
+        192
+      ],
+      "id": "05316bca-2aa6-49bb-88f6-a331aee6ec3b",
+      "name": "Webhook OK (Web)"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook-denuncias",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        208
+      ],
+      "id": "578eb157-77a8-4bc3-bb94-0dd77e548036",
+      "name": "Webhook WhatsApp1",
+      "webhookId": "denuncia-whatsapp",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PLACEHOLDER_WEBHOOKAUTH_ID",
+          "name": "Webhook Secret WAHA"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================\n// PROCESAR INPUT v3 — Detección de intención avanzada\n// Mejoras:\n//   • Soporte multimedia (imagen, audio, video, documento)\n//   • Más patrones sin-IA: confirmaciones, números solos,\n//     emojis solos, despedidas, insultos/off-topic, folio directo\n//   • Detección de idioma aproximada\n//   • Campos esMedia / mediaType / mediaUrl para el flujo\n// ============================================================\n\nconst webhookData = $input.item.json.body || $input.item.json;\nconst payload = webhookData.payload || {};\n\n// ─── DETECCIÓN ORIGEN WEB ────────────────────────────────────────────\nconst esFormularioWeb = webhookData.fuente === 'web' || payload.fuente === 'web';\n\nif (esFormularioWeb) {\n  const urgenciaNorm = (webhookData.urgencia || 'media').toLowerCase();\n  const severidad = { baja: 1, media: 2, alta: 3, 'crítica': 4, critica: 4 }[urgenciaNorm] ?? 2;\n\n  const c = webhookData.coordenadas;\n  const coordenadas = (c && typeof c.lat === 'number' && typeof c.lng === 'number')\n    ? { lat: parseFloat(c.lat.toFixed(6)), lng: parseFloat(c.lng.toFixed(6)) }\n    : null;\n\n  const TIPOS_CANONICOS = [\n    { keywords: ['humo','aire','emisión','emision','gas','smog'],           tipo: 'Contaminación del aire' },\n    { keywords: ['agua','río','rio','lago','pozo','derrame'],               tipo: 'Contaminación del agua' },\n    { keywords: ['basura','residuo','tiradero','desecho'],                  tipo: 'Residuos y basura' },\n    { keywords: ['árbol','arbol','tala','deforest','bosque'],               tipo: 'Deforestación' },\n    { keywords: ['ruido','sonido','escándalo','escandalo'],                 tipo: 'Contaminación sonora' },\n    { keywords: ['aguas residuales','drenaje','alcantarilla'],             tipo: 'Descarga de aguas residuales' },\n  ];\n  const LISTA_EXACTA = ['Contaminación del aire','Contaminación del agua','Residuos y basura',\n                        'Deforestación','Contaminación sonora','Descarga de aguas residuales','Otro'];\n  const normalizarTipo = (tipo) => {\n    if (!tipo) return 'Otro';\n    if (LISTA_EXACTA.includes(tipo)) return tipo;\n    const t = tipo.toLowerCase();\n    for (const { keywords, tipo: canonical } of TIPOS_CANONICOS) {\n      if (keywords.some(k => t.includes(k))) return canonical;\n    }\n    return tipo;\n  };\n\n  return {\n    json: {\n      chatId: webhookData.chatId || null,\n      from: webhookData.from || webhookData.chatId || null,\n      text: webhookData.descripcion || '',\n      messageId: `web_${Date.now()}`,\n      timestamp: new Date().toISOString(),\n      intencion: 'denuncia_web',\n      esSpam: false,\n      mensajeRapido: null,\n      necesitaIA: false,\n      esConsulta: false,\n      esFormularioWeb: true,\n      idConsulta: null,\n      debeResponderInmediato: false,\n      esMedia: false,\n      mediaType: null,\n      mediaUrl: null,\n      mediaCaption: null,\n      datosExtraidos: {\n        tipo_dano: normalizarTipo(webhookData.tipo),\n        descripcion: (webhookData.descripcion || '').trim(),\n        ubicacion: (webhookData.ubicacion || '').trim(),\n        coordenadas,\n        fecha_hora: webhookData.fechaHora || null,\n        responsable: webhookData.responsable || null,\n        evidencia_disponible: null\n      },\n      analisis: {\n        severidad,\n        urgencia: urgenciaNorm,\n        tipo_clasificado: normalizarTipo(webhookData.tipo),\n        requiere_atencion_inmediata: urgenciaNorm === 'crítica' || urgenciaNorm === 'critica',\n        recomendaciones: []\n      },\n      metadata: { longitudOriginal: 0, longitudLimpia: 0 }\n    }\n  };\n}\n\n// ─── FLUJO WHATSAPP ──────────────────────────────────────────────────\nconst rawChatId = payload.from || webhookData.chatId || '';\nconst chatId    = rawChatId.replace('@lid', '@c.us');\nconst fromNumber = payload.from || webhookData.from || '';\nconst messageId  = payload.id  || webhookData.id  || Date.now().toString();\n\n// ── Detección de multimedia ──────────────────────────────────────────\n// WAHA envía: payload.type = 'image' | 'video' | 'audio' | 'document' | 'sticker'\n// y payload.media = { url, mimetype, caption, filename }\nconst msgType   = (payload.type || webhookData.type || 'text').toLowerCase();\nconst MEDIA_TYPES = ['image','video','audio','document','sticker','voice','ptt'];\nconst esMedia   = MEDIA_TYPES.includes(msgType);\nconst mediaUrl  = payload.media?.url  || payload.image?.url  || webhookData.mediaUrl  || null;\nconst mediaType = esMedia ? msgType : null;\n// Caption que el usuario escribió junto a la imagen\nconst mediaCaption = (payload.media?.caption || payload.caption || '').trim();\n\n// El texto real del mensaje (caption si es media, body si es texto)\nconst messageText = esMedia\n  ? mediaCaption\n  : (payload.body || payload.text || webhookData.body || '');\n\n// ── Sanitización ─────────────────────────────────────────────────────\nconst sanitizeInput = (text) => {\n  if (!text) return '';\n  return text\n    .replace(/<script[^>]*>.*?<\\/script>/gi, '')\n    .replace(/<[^>]+>/g, '')\n    .trim()\n    .substring(0, 1000);\n};\nconst cleanText = sanitizeInput(messageText);\nconst texto = cleanText.toLowerCase().trim();\n\n// ── Anti-spam ────────────────────────────────────────────────────────\nconst detectSpam = (text) => {\n  const spamPatterns = [\n    /viagra|cialis|casino|lottery|winner/i,\n    /(.)\\\\1{15,}/,\n    /^https?:\\\\/\\\\//i,\n    /\\\\$\\\\d{3,}.*gana|gana.*\\\\$\\\\d{3,}/i,\n  ];\n  return spamPatterns.some(p => p.test(text));\n};\nconst esSpam = detectSpam(cleanText);\n\n// ── Folio de consulta ────────────────────────────────────────────────\nconst idConsulta = cleanText.match(/ECO-\\\\d{6}-[A-Z0-9]+/i)?.[0]?.toUpperCase() || null;\n\n// ── Patrones de intención sin-IA ──────────────────────────────────────\nconst P = {\n  // Acciones de control\n  cancelar:       /^(cancelar|detener|stop|salir|ya no|olvídalo|olvidalo|no importa)$/i,\n  ayuda:          /^(ayuda|help|\\\\?|menu|menú|opciones|inicio|start)$/i,\n\n  // Saludos\n  saludo:         /^(hola|buenos días|buenas tardes|buenas noches|hey|hi|buen día|buenas|que tal|qué tal|saludos|hello)$/i,\n\n  // Despedidas\n  despedida:      /^(adiós|adios|bye|hasta luego|nos vemos|chao|chau|hasta pronto|hasta mañana)$/i,\n\n  // Agradecimientos\n  agradecimiento: /^(gracias|muchas gracias|ok gracias|perfecto|entendido|excelente|genial|de nada|np|ok|okay|👍|✅|💯)$/i,\n\n  // Confirmaciones explícitas sí/no\n  confirmacion_si: /^(sí|si|yes|confirmar|confirmo|correcto|exacto|así es|eso es|afirmativo|dale|va|ok sí|ok si|claro|por supuesto|efectivamente)$/i,\n  confirmacion_no: /^(no|nop|nope|negativo|incorrecto|no es así|no es eso|me equivoqué|equivocado|error|incompleto)$/i,\n\n  // Consulta de estado\n  consulta:       /consultar|ver denuncia|mis denuncias|estado de|seguimiento|cómo va|como va|folio|estado ECO-|ECO-\\\\d{6}-[A-Z0-9]+/i,\n\n  // Solo emoji (sin texto)\n  soloEmoji:      /^(\\\\p{Emoji_Presentation}|\\\\p{Extended_Pictographic})(\\\\s*(\\\\p{Emoji_Presentation}|\\\\p{Extended_Pictographic}))*$/u,\n\n  // Solo números (posible folio parcial o respuesta de selección de menú)\n  soloNumero:     /^\\\\d{1,2}$/,\n\n  // Off-topic / insultos / política\n  offtopic:       /\\\\b(político|presidente|partido|prietx|güey|pendejo|cabrón|puta|chinga|maldito|idiota|estúpido)\\\\b/i,\n\n  // Solicitud de evidencia (imagen recibida sin caption → aceptar como evidencia)\n  // Manejado directamente por esMedia\n};\n\n// ─── Árbol de decisión de intención ─────────────────────────────────\nlet intencion     = 'denuncia';\nlet mensajeRapido = null;\n\n// ① Mensaje vacío (incluso si es media sin caption)\nif (!cleanText && !esMedia) {\n  intencion = 'mensaje_vacio';\n  mensajeRapido = '¿Podrías describirme el problema ambiental? 🌎';\n}\n// ② Spam\nelse if (esSpam) {\n  intencion = 'spam';\n  mensajeRapido = '⚠️ Mensaje bloqueado por política de uso.';\n}\n// ③ Imagen / video / audio / documento recibido\nelse if (esMedia) {\n  if (msgType === 'image' || msgType === 'sticker') {\n    intencion = 'imagen_recibida';\n    // No respuesta rápida → el flujo decidirá si guardar como evidencia\n    mensajeRapido = null;\n  } else if (msgType === 'audio' || msgType === 'voice' || msgType === 'ptt') {\n    intencion = 'audio_recibido';\n    mensajeRapido = '🎤 Recibí tu nota de voz. Por ahora solo proceso texto — ¿puedes escribirme el problema brevemente?';\n  } else if (msgType === 'video') {\n    intencion = 'video_recibido';\n    mensajeRapido = '🎥 Recibí tu video como evidencia. ¿Puedes describir brevemente el daño ambiental?';\n  } else if (msgType === 'document') {\n    intencion = 'documento_recibido';\n    mensajeRapido = '📄 Recibí el documento. ¿De qué trata la denuncia que quieres registrar?';\n  }\n}\n// ④ Cancelar\nelse if (P.cancelar.test(texto)) {\n  intencion = 'cancelar';\n  mensajeRapido = '❌ Proceso cancelado.\\\\n\\\\nEscribe *hola* para comenzar una nueva denuncia.';\n}\n// ⑤ Ayuda / menú\nelse if (P.ayuda.test(texto)) {\n  intencion = 'ayuda';\n  mensajeRapido =\n`📋 *Menú de Ayuda — EcoBot* 🌱\n\nPuedo ayudarte a reportar daños ambientales.\n\n*Tipos de denuncias:*\n🌊 Contaminación de agua\n💨 Contaminación de aire\n🗑️ Residuos y basura\n🌳 Deforestación\n🔊 Contaminación sonora\n⚗️ Descarga de aguas residuales\n\nEscribe *consultar* + tu folio para ver el estado de una denuncia.\nSimplemente descríbeme el problema y te ayudaré.`;\n}\n// ⑥ Saludo\nelse if (P.saludo.test(texto)) {\n  intencion = 'saludo';\n  mensajeRapido =\n`👋 ¡Hola! Soy *EcoBot* 🌱\nEstoy aquí para ayudarte a reportar un daño ambiental.\n\n¿Qué está ocurriendo?\n_(Ejemplo: humo negro de fábrica, basura en el río, ruido excesivo, etc.)_`;\n}\n// ⑦ Despedida\nelse if (P.despedida.test(texto)) {\n  intencion = 'despedida';\n  mensajeRapido = '👋 ¡Hasta luego! Si necesitas reportar algo, escríbeme cuando quieras. 🌿';\n}\n// ⑧ Agradecimiento\nelse if (P.agradecimiento.test(texto)) {\n  intencion = 'agradecimiento';\n  mensajeRapido = '😊 ¡De nada! Estoy aquí para ayudar al medio ambiente. 🌍';\n}\n// ⑨ Confirmación SÍ explícita\nelse if (P.confirmacion_si.test(texto)) {\n  intencion = 'confirmacion_si';\n  // Dejar pasar a la IA con contexto para que interprete el SÍ dentro de la conversación\n  mensajeRapido = null;\n}\n// ⑩ Confirmación NO explícita\nelse if (P.confirmacion_no.test(texto)) {\n  intencion = 'confirmacion_no';\n  mensajeRapido = null; // La IA maneja el retroceso\n}\n// ⑪ Consulta con o sin folio\nelse if (P.consulta.test(texto) || idConsulta) {\n  intencion = 'consulta';\n  mensajeRapido = null;\n}\n// ⑫ Folio directo (solo el código ECO-...)\nelse if (/^ECO-\\\\d{6}-[A-Z0-9]+$/i.test(cleanText.trim())) {\n  intencion = 'consulta';\n  mensajeRapido = null;\n}\n// ⑬ Solo número (selección de menú 1-9)\nelse if (P.soloNumero.test(texto)) {\n  const opciones = {\n    '1': 'Contaminación del aire',\n    '2': 'Contaminación del agua',\n    '3': 'Residuos y basura',\n    '4': 'Deforestación',\n    '5': 'Contaminación sonora',\n    '6': 'Descarga de aguas residuales',\n    '7': 'Otro',\n  };\n  if (opciones[texto]) {\n    intencion = 'seleccion_menu';\n    // Enriquecer el texto para que la IA entienda la selección\n    // (se pasa como texto sintético, evitando una IA extra)\n    mensajeRapido = null;\n    // Reemplazar cleanText con la selección expandida\n    // (se hace abajo al construir el return)\n  } else {\n    intencion = 'mensaje_corto';\n    mensajeRapido = '¿Podrías darme más información sobre el problema ambiental? 🌎';\n  }\n}\n// ⑭ Solo emoji\nelse if (P.soloEmoji.test(cleanText)) {\n  intencion = 'solo_emoji';\n  mensajeRapido = '😊 Recibí tu emoji. ¿Puedes contarme qué problema ambiental quieres reportar?';\n}\n// ⑮ Off-topic / insulto\nelse if (P.offtopic.test(texto)) {\n  intencion = 'offtopic';\n  mensajeRapido = '🌱 Solo puedo ayudarte con denuncias ambientales. ¿Tienes algo que reportar?';\n}\n// ⑯ Mensaje muy corto (<= 3 chars) pero no vacío\nelse if (cleanText.length <= 3) {\n  intencion = 'mensaje_corto';\n  mensajeRapido = '¿Podrías darme un poco más de información sobre el problema ambiental? 🌎';\n}\n\n// ─── Texto enriquecido para selección de menú ────────────────────────\nconst OPCIONES_MENU = {\n  '1': 'Quiero reportar contaminación del aire',\n  '2': 'Quiero reportar contaminación del agua',\n  '3': 'Quiero reportar residuos y basura',\n  '4': 'Quiero reportar deforestación',\n  '5': 'Quiero reportar contaminación sonora',\n  '6': 'Quiero reportar descarga de aguas residuales',\n  '7': 'Quiero reportar otro tipo de daño ambiental',\n};\nconst textFinal = (intencion === 'seleccion_menu' && OPCIONES_MENU[texto])\n  ? OPCIONES_MENU[texto]\n  : cleanText;\n\n// ─── Imagen recibida: construir texto para IA con contexto ────────────\n// Si es imagen con caption, se enriquece el texto para la IA\nconst textParaIA = (intencion === 'imagen_recibida' && mediaCaption)\n  ? `[IMAGEN ADJUNTA como evidencia] ${mediaCaption}`\n  : (intencion === 'imagen_recibida' && !mediaCaption)\n  ? '[IMAGEN ADJUNTA sin descripción — posible evidencia fotográfica de daño ambiental]'\n  : textFinal;\n\nconst necesitaIA = mensajeRapido === null\n  && !['spam','mensaje_vacio','solo_emoji','offtopic','despedida',\n       'audio_recibido','documento_recibido'].includes(intencion);\nconst esConsulta          = intencion === 'consulta';\nconst debeResponderInmediato = mensajeRapido !== null;\n\nreturn {\n  json: {\n    chatId,\n    from: fromNumber,\n    text: textParaIA,\n    textOriginal: cleanText,\n    messageId,\n    timestamp: new Date().toISOString(),\n    intencion,\n    esSpam,\n    mensajeRapido,\n    necesitaIA,\n    esConsulta,\n    esFormularioWeb: false,\n    idConsulta,\n    debeResponderInmediato,\n    // ── Multimedia ──\n    esMedia,\n    mediaType,\n    mediaUrl,\n    mediaCaption,\n    metadata: {\n      longitudOriginal: messageText.length,\n      longitudLimpia: cleanText.length\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -384,
+        208
+      ],
+      "id": "8573e6a5-ecf4-424a-b765-cb3f8a0d29de",
+      "name": "Procesar Input1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.debeResponderInmediato }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "cc912c5c-431f-49f8-91a6-fd8f0d9fc70d"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        640
+      ],
+      "id": "bcc736e6-2ff0-46d7-8581-4c96f121c651",
+      "name": "¿Respuesta Rápida?1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.esConsulta }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "aa111bbb-1111-1111-1111-111111111111"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [
+        208,
+        768
+      ],
+      "id": "3c43e26a-7131-40fe-8e1a-3bc653ed4cac",
+      "name": "¿Es Consulta?1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.idConsulta }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "id": "bb222ccc-2222-2222-2222-222222222222"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [
+        448,
+        672
+      ],
+      "id": "bb12099a-5ffd-4c14-bc41-5d21ca173304",
+      "name": "¿Tiene ID?1"
+    },
+    {
+      "parameters": {
+        "collection": "denuncias",
+        "options": {},
+        "query": "={{ JSON.stringify({ idSeguimiento: $json.idConsulta }) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        672
+      ],
+      "id": "9861e142-0e3f-4813-97fa-e22d870d4be6",
+      "name": "Buscar Denuncia en BD1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "PLACEHOLDER_MONGODB_ID",
+          "name": "MongoDB EcoManager"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const denuncia = $input.first()?.json || {};\nconst datosInput = $('Procesar Input1').item.json;\nconst chatId = datosInput.from;\nconst idConsulta = datosInput.idConsulta;\n\nconst estadoEmoji = {\n  'nueva': '🆕',\n  'en_proceso': '⚙️',\n  'atendida': '✅',\n  'cerrada': '🔒',\n  'rechazada': '❌'\n};\n\nlet mensajeRespuesta;\n\nif (!denuncia._id && !denuncia.idSeguimiento) {\n  mensajeRespuesta =\n`❌ *Denuncia no encontrada*\n\nNo encontré ninguna denuncia con el ID:\n*${idConsulta}*\n\nVerifica que el ID sea correcto.\nEjemplo: estado ECO-202602-XXXXXX\n\n¿Quieres reportar un nuevo incidente?`;\n} else {\n  const emoji = estadoEmoji[denuncia.estado] || '📌';\n  const fecha = new Date(denuncia.fechaRecepcion).toLocaleDateString('es-MX', {\n    year: 'numeric', month: 'long', day: 'numeric'\n  });\n  mensajeRespuesta =\n`🔍 *Estado de tu Denuncia*\n\n📋 *ID:* ${denuncia.idSeguimiento}\n🏷️ *Tipo:* ${denuncia.tipo}\n📍 *Ubicación:* ${denuncia.ubicacion}\n📅 *Fecha reporte:* ${fecha}\n⚠️ *Prioridad:* ${denuncia.prioridad}/5\n⏱️ *Urgencia:* ${denuncia.urgencia}\n${emoji} *Estado:* ${denuncia.estado.toUpperCase()}\n\n¡Seguimos trabajando en ello! 🌱\nSi tienes más información, escríbeme.`;\n}\n\nreturn {\n  json: { chatId, mensajeRespuesta }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        672
+      ],
+      "id": "6b735111-638e-4ee6-b98a-768ed32cd9f6",
+      "name": "Formatear Respuesta Consulta1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ecomanager-waha:3000/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"session\": \"default\",\n  \"chatId\": \"{{ $json.chatId }}\",\n  \"text\": {{ JSON.stringify($json.mensajeRespuesta) }}\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1136,
+        672
+      ],
+      "id": "1a032b06-5833-41c5-b88a-c4284ea796fd",
+      "name": "Enviar Respuesta Consulta1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PLACEHOLDER_HEADERAUTH_ID",
+          "name": "X-Api-Key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK - Consulta",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1360,
+        672
+      ],
+      "id": "d1de4b49-5749-4e17-acec-45be7c94940d",
+      "name": "Webhook OK (Consulta)1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ecomanager-waha:3000/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"session\": \"default\",\n  \"chatId\": \"{{ $json.from }}\",\n  \"text\": \"🔍 *Consultar Denuncia*\\n\\nPara consultar el estado de tu denuncia, envíame tu ID de seguimiento.\\n\\nEjemplo: *estado ECO-202602-XXXXXX*\\n\\nSi no tienes tu ID, revisa el mensaje de confirmación que recibiste al registrar tu denuncia.\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        656,
+        880
+      ],
+      "id": "bcecf05b-1556-4a28-8a49-079e7bcbcd0f",
+      "name": "Pedir ID Consulta1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PLACEHOLDER_HEADERAUTH_ID",
+          "name": "X-Api-Key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK - Pedir ID",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        880
+      ],
+      "id": "cbc94e1c-4b86-45b2-81c1-4a860b60d50d",
+      "name": "Webhook OK (Pedir ID)1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ecomanager-waha:3000/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"session\": \"default\",\n  \"chatId\": \"{{ $json.from }}\",\n  \"text\": {{ JSON.stringify($json.mensajeRapido) }}\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        272,
+        480
+      ],
+      "id": "f6e6a8c6-4efa-4fc1-90eb-ad40b099edd9",
+      "name": "Enviar Respuesta Rápida1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PLACEHOLDER_HEADERAUTH_ID",
+          "name": "X-Api-Key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        464,
+        480
+      ],
+      "id": "389cfb04-eb27-4e1e-8c28-27b0f75d3996",
+      "name": "Webhook OK (Rápido)1"
+    },
+    {
+      "parameters": {
+        "collection": "conversaciones",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        368,
+        1056
+      ],
+      "id": "57923366-f8ce-4fac-9fb6-55c9a68be501",
+      "name": "Buscar Conversación1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "PLACEHOLDER_MONGODB_ID",
+          "name": "MongoDB EcoManager"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const datos = $('Procesar Input1').item.json;\nconst conversacion = $('Buscar Conversación1').item?.json || null;\n\nconst esNuevaConversacion = !conversacion || !conversacion._id;\nlet historial = [];\nlet datosExtraidos = {};\nlet estado = 'iniciando';\n\nif (!esNuevaConversacion) {\n  historial      = conversacion.historial      || [];\n  datosExtraidos = conversacion.datosExtraidos || {};\n  estado         = conversacion.estado         || 'recopilando';\n}\n\nconst historialReciente = historial.slice(-6);\nconst contextoHistorial = historialReciente\n  .map(m => `${m.rol === 'usuario' ? 'Usuario' : 'Asistente'}: ${m.contenido}`)\n  .join('\\n');\n\nconst camposRequeridos = ['tipo_dano', 'descripcion', 'ubicacion'];\nconst camposFaltantes  = camposRequeridos.filter(campo => {\n  const valor = datosExtraidos[campo];\n  return !valor || valor === '' || valor === 'desconocido';\n});\nconst denunciaCompleta = camposFaltantes.length === 0;\n\nconst estructuraAnalisis = denunciaCompleta ? {\n  severidad: null, urgencia: null, tipo_clasificado: null,\n  requiere_atencion_inmediata: null, recomendaciones: []\n} : null;\n\n// ── Contexto de imagen para el prompt ────────────────────────────────\nlet contextoMedia = '';\nif (datos.esMedia && datos.mediaType === 'image') {\n  contextoMedia = datos.mediaCaption\n    ? `\\n- IMAGEN ADJUNTA con caption: \"${datos.mediaCaption}\" — regístrala como evidencia_disponible: true`\n    : '\\n- IMAGEN ADJUNTA sin descripción — regístrala como evidencia_disponible: true';\n}\n\n// ── Instrucción especial por intención ───────────────────────────────\nlet instruccionExtra = '';\nif (datos.intencion === 'confirmacion_si') {\n  instruccionExtra = '\\n- El usuario confirmó afirmativamente la última acción. Procede en consecuencia.';\n} else if (datos.intencion === 'confirmacion_no') {\n  instruccionExtra = '\\n- El usuario rechazó o corrigió algo. Pregunta qué quiere cambiar.';\n} else if (datos.intencion === 'seleccion_menu') {\n  instruccionExtra = '\\n- El usuario seleccionó un tipo de denuncia del menú. Registra el tipo y pide la descripción.';\n}\n\nconst prompt = `Eres EcoBot, un asistente amigable que ayuda a ciudadanos a reportar daños ambientales por WhatsApp.\n\nCONTEXTO ACTUAL:\n- Estado: ${estado}\n- Datos capturados: ${JSON.stringify(datosExtraidos)}\n- Campos faltantes: ${camposFaltantes.join(', ') || 'ninguno'}\n- ¿Denuncia completa?: ${denunciaCompleta ? 'SÍ' : 'NO'}\n- Intención detectada: ${datos.intencion}${contextoMedia}${instruccionExtra}\n\nHISTORIAL (últimas ${historialReciente.length} interacciones):\n${contextoHistorial || 'Primera interacción'}\n\nMENSAJE DEL USUARIO:\n${datos.text}\n\nINSTRUCCIONES:\n- Responde natural y amigable en español, máximo 3 oraciones si aún faltan datos.\n- Extrae toda la información posible del mensaje y del historial.\n- Si hay imagen adjunta, márcala como evidencia_disponible: true automáticamente.\n- Si está completa, incluye el análisis completo.\n- Si faltan datos, pregunta máximo 2 cosas a la vez.\n- Nunca repitas preguntas ya respondidas.\n\nFORMATO JSON ESTRICTO (sin markdown, sin texto fuera del objeto):\n{\n  \"respuesta\": \"mensaje al usuario\",\n  \"datos_extraidos\": {\n    \"tipo_dano\": null,\n    \"descripcion\": null,\n    \"ubicacion\": null,\n    \"fecha_hora\": null,\n    \"responsable\": null,\n    \"evidencia_disponible\": null\n  },\n  \"siguiente_pregunta\": null,\n  \"denuncia_completa\": ${denunciaCompleta},\n  \"analisis\": ${JSON.stringify(estructuraAnalisis)}\n}\n`;\n\nreturn {\n  json: {\n    ...datos, conversacion, esNuevaConversacion,\n    datosExtraidos, estado, denunciaCompleta,\n    camposFaltantes, prompt, historial: historialReciente\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        1056
+      ],
+      "id": "53919157-f4fd-4370-ad85-d6b75cae96d1",
+      "name": "Preparar Contexto IA1"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        1056
+      ],
+      "id": "a68ca67e-1081-43d1-8cf2-8ec74593ca92",
+      "name": "Message a model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "PLACEHOLDER_GEMINI_ID",
+          "name": "Google Gemini EcoManager"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const datosOriginales = $('Preparar Contexto IA1').item.json;\nconst respuestaGemini = $input.item.json;\n\n// --- Manejo de fallo de Gemini (timeout, rate limit, API caída) ---\nif (respuestaGemini.error) {\n  return {\n    json: {\n      ...datosOriginales,\n      errorIA: true,\n      mensajeParaUsuario: 'Tuvimos un problema técnico procesando tu mensaje. ¿Puedes intentar de nuevo en unos momentos? 🙏',\n      denunciaCompleta: false,\n      camposFaltantes: datosOriginales.camposFaltantes || ['tipo_dano', 'descripcion', 'ubicacion'],\n      analisis: null,\n      nuevoEstado: datosOriginales.estado || 'recopilando',\n      siguientePregunta: null,\n      nuevoMensajeUsuario: {\n        rol: 'usuario',\n        contenido: datosOriginales.text || 'Mensaje sin texto',\n        timestamp: new Date().toISOString()\n      },\n      nuevoMensajeAsistente: {\n        rol: 'asistente',\n        contenido: 'Tuvimos un problema técnico procesando tu mensaje. ¿Puedes intentar de nuevo en unos momentos? 🙏',\n        timestamp: new Date().toISOString()\n      }\n    }\n  };\n}\n\n\nlet textoRespuesta = '';\ntry {\n  if (respuestaGemini.content && respuestaGemini.content.parts && respuestaGemini.content.parts[0]) {\n    textoRespuesta = respuestaGemini.content.parts[0].text;\n  } else if (respuestaGemini.text) {\n    textoRespuesta = respuestaGemini.text;\n  } else {\n    throw new Error('No se encontró el campo de texto en la respuesta');\n  }\n} catch (error) {\n  throw new Error('Error al extraer respuesta de Gemini: ' + error.message);\n}\n\ntextoRespuesta = textoRespuesta\n  .replace(/```json\\n?/g, '')\n  .replace(/```\\n?/g, '')\n  .trim();\n\nlet respuestaIA;\ntry {\n  respuestaIA = JSON.parse(textoRespuesta);\n} catch (error) {\n  const jsonMatch = textoRespuesta.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) {\n    respuestaIA = JSON.parse(jsonMatch[0]);\n  } else {\n    throw new Error('No se pudo parsear respuesta de Gemini: ' + textoRespuesta);\n  }\n}\n\nconst datosAnteriores = datosOriginales.datosExtraidos || {};\nconst datosNuevos = respuestaIA.datos_extraidos || {};\nconst datosFusionados = { ...datosAnteriores };\n\nfor (const [campo, valor] of Object.entries(datosNuevos)) {\n  if (valor !== null && valor !== '' && valor !== 'null' && valor !== undefined) {\n    datosFusionados[campo] = valor;\n  }\n}\n\nconst camposRequeridos = ['tipo_dano', 'descripcion', 'ubicacion'];\nconst camposFaltantes = camposRequeridos.filter(campo => {\n  const valor = datosFusionados[campo];\n  return !valor || valor === '' || valor === 'desconocido' || valor === 'null';\n});\n\nconst denunciaCompleta = camposFaltantes.length === 0;\n\nreturn {\n  json: {\n    ...datosOriginales,\n    mensajeParaUsuario: respuestaIA.respuesta,\n    datosExtraidos: datosFusionados,\n    denunciaCompleta, camposFaltantes,\n    analisis: respuestaIA.analisis || null,\n    nuevoEstado: denunciaCompleta ? 'completa' : 'recopilando',\n    siguientePregunta: respuestaIA.siguiente_pregunta || null,\n    nuevoMensajeUsuario: {\n      rol: 'usuario',\n      contenido: datosOriginales.text || 'Mensaje sin texto',\n      timestamp: new Date().toISOString()\n    },\n    nuevoMensajeAsistente: {\n      rol: 'asistente',\n      contenido: respuestaIA.respuesta,\n      timestamp: new Date().toISOString()\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        1056
+      ],
+      "id": "8d817e8a-7dd0-476a-8da9-2e8aa6b3bbd0",
+      "name": "Procesar Respuesta IA1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.denunciaCompleta }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "47cc38f4-eb77-48a6-b7ec-483c73f84e2b"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [
+        1584,
+        1056
+      ],
+      "id": "5d0cb20c-a901-4c81-9dca-42ef8bd2c015",
+      "name": "¿Denuncia Completa?1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ========================================\n// CREAR DENUNCIA FORMAL COMPLETA\n// ========================================\nconst datos = $input.item.json;\nconst analisis = datos.analisis || {};\nconst de = datos.datosExtraidos || {};\n\n// ── Normalizar tipo canónico ──\nconst TIPOS_CANONICOS = [\n  { keywords: ['humo','aire','emisión','emision','gas','smog'], tipo: 'Contaminación del aire' },\n  { keywords: ['agua','río','rio','lago','pozo','derrame'],     tipo: 'Contaminación del agua' },\n  { keywords: ['basura','residuo','tiradero','desecho'],        tipo: 'Residuos y basura' },\n  { keywords: ['árbol','arbol','tala','deforest','bosque'],     tipo: 'Deforestación' },\n  { keywords: ['ruido','sonido','escándalo','escandalo'],       tipo: 'Contaminación sonora' },\n  { keywords: ['aguas residuales','drenaje','alcantarilla'],    tipo: 'Descarga de aguas residuales' },\n];\nconst LISTA_EXACTA = ['Contaminación del aire','Contaminación del agua','Residuos y basura','Deforestación','Contaminación sonora','Descarga de aguas residuales','Otro'];\nconst normalizarTipo = (tipo) => {\n  if (!tipo) return 'Otro';\n  if (LISTA_EXACTA.includes(tipo)) return tipo;\n  const t = tipo.toLowerCase();\n  for (const { keywords, tipo: canonical } of TIPOS_CANONICOS) {\n    if (keywords.some(k => t.includes(k))) return canonical;\n  }\n  return tipo;\n};\n\n// ── Severidad y prioridad corregidas ──\nconst SEVERIDAD_MAP = { baja: 1, media: 2, alta: 3, 'crítica': 4, critica: 4 };\nconst urgenciaNorm = (analisis.urgencia || 'media').toLowerCase();\nconst severidad = SEVERIDAD_MAP[urgenciaNorm] ?? 2;\n\nconst calcularPrioridad = (sev, urg) => {\n  const factorUrgencia = { 'baja': 0, 'media': 1, 'alta': 2, 'crítica': 3, 'critica': 3 }[urg] ?? 1;\n  return Math.min(5, sev + factorUrgencia);\n};\nconst prioridad = calcularPrioridad(severidad, urgenciaNorm);\n\n// ── Generar ID ──\nconst generarIDSeguimiento = () => {\n  const fecha = new Date();\n  const año = fecha.getFullYear();\n  const mes = String(fecha.getMonth() + 1).padStart(2, '0');\n  const random = Math.random().toString(36).substring(2, 8).toUpperCase();\n  return `ECO-${año}${mes}-${random}`;\n};\n\n// ── Coordenadas: del formulario web o null ──\nconst c = de.coordenadas;\nconst coordenadas = (c && typeof c.lat === 'number' && typeof c.lng === 'number')\n  ? { lat: c.lat, lng: c.lng }\n  : null;\n\n// ── Tipo normalizado ──\nconst tipoNorm = normalizarTipo(analisis.tipo_clasificado || de.tipo_dano);\n\nconst denunciaFormal = {\n  idSeguimiento:            generarIDSeguimiento(),\n  chatId:                   datos.chatId || null,\n  numeroReportante:         datos.from   || null,\n  tipo:                     tipoNorm,\n  descripcion:              (de.descripcion || '').trim(),\n  ubicacion:                (de.ubicacion   || '').trim(),\n  coordenadas,                                            // ← NUEVO\n  fechaHoraIncidente:       de.fecha_hora   || null,      // ← null en vez de string fijo\n  responsable:              de.responsable  || null,      // ← null en vez de string fijo\n  evidenciaDisponible:      de.evidencia_disponible || null,\n  severidad,                                              // ← CORREGIDO: 1-4\n  urgencia:                 urgenciaNorm,                 // ← CORREGIDO: siempre lowercase\n  prioridad,                                              // ← CORREGIDO: cálculo correcto\n  clasificacion:            tipoNorm,                     // ← CORREGIDO: siempre canónico\n  requiereAtencionInmediata: analisis.requiere_atencion_inmediata || (urgenciaNorm === 'crítica' || urgenciaNorm === 'critica'),\n  recomendaciones:          analisis.recomendaciones || [],\n  estado:                   'nueva',\n  fechaRecepcion:           new Date().toISOString(),\n  fechaActualizacion:       new Date().toISOString(),\n  fuente:                   datos.esFormularioWeb ? 'web' : 'whatsapp',\n  mensajeOriginal:          datos.text || null,\n  historialCompleto:        datos.historial || []\n};\n\nconst mensajeConfirmacion =\n`✅ *¡Denuncia Registrada Exitosamente!*\n\n📋 *ID de Seguimiento:* ${denunciaFormal.idSeguimiento}\n\n*Resumen de tu reporte:*\n🏷️ Tipo: ${denunciaFormal.tipo.toUpperCase()}\n📍 Ubicación: ${denunciaFormal.ubicacion}\n⚠️ Prioridad: ${denunciaFormal.prioridad}/5\n⏱️ Urgencia: ${denunciaFormal.urgencia}\n${denunciaFormal.requiereAtencionInmediata ? '🚨 *Requiere atención inmediata*\\n' : ''}\n*Próximos pasos:*\n1️⃣ Tu denuncia será revisada por nuestro equipo\n2️⃣ Se asignará a la autoridad competente\n3️⃣ Recibirás actualizaciones a este número\n\nGuarda tu ID: *${denunciaFormal.idSeguimiento}*\nPara consultar el estado, escríbeme \"estado ${denunciaFormal.idSeguimiento}\"\n\n¡Gracias por cuidar el medio ambiente! 🌱`;\n\ndenunciaFormal.mensajeConfirmacion = mensajeConfirmacion;\n\nreturn {\n  json: { ...datos, denunciaFormal }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1776,
+        304
+      ],
+      "id": "2283af5f-f50d-4fdc-b8b7-9969f731ab4b",
+      "name": "Crear Denuncia Formal1"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"idSeguimiento\": \"{{ $json.denunciaFormal.idSeguimiento }}\",\n  \"chatId\": {{ $json.denunciaFormal.chatId ? JSON.stringify($json.denunciaFormal.chatId) : 'null' }},\n  \"numeroReportante\": {{ $json.denunciaFormal.numeroReportante ? JSON.stringify($json.denunciaFormal.numeroReportante) : 'null' }},\n  \"tipo\": \"{{ $json.denunciaFormal.tipo }}\",\n  \"descripcion\": {{ JSON.stringify($json.denunciaFormal.descripcion) }},\n  \"ubicacion\": {{ JSON.stringify($json.denunciaFormal.ubicacion) }},\n  \"coordenadas\": {{ $json.denunciaFormal.coordenadas ? JSON.stringify($json.denunciaFormal.coordenadas) : 'null' }},\n  \"fechaHoraIncidente\": {{ $json.denunciaFormal.fechaHoraIncidente ? JSON.stringify($json.denunciaFormal.fechaHoraIncidente) : 'null' }},\n  \"responsable\": {{ $json.denunciaFormal.responsable ? JSON.stringify($json.denunciaFormal.responsable) : 'null' }},\n  \"evidenciaDisponible\": {{ $json.denunciaFormal.evidenciaDisponible ? JSON.stringify($json.denunciaFormal.evidenciaDisponible) : 'null' }},\n  \"severidad\": {{ $json.denunciaFormal.severidad }},\n  \"urgencia\": \"{{ $json.denunciaFormal.urgencia }}\",\n  \"prioridad\": {{ $json.denunciaFormal.prioridad }},\n  \"clasificacion\": \"{{ $json.denunciaFormal.clasificacion }}\",\n  \"requiereAtencionInmediata\": {{ $json.denunciaFormal.requiereAtencionInmediata }},\n  \"recomendaciones\": {{ JSON.stringify($json.denunciaFormal.recomendaciones) }},\n  \"estado\": \"{{ $json.denunciaFormal.estado }}\",\n  \"fechaRecepcion\": \"{{ $json.denunciaFormal.fechaRecepcion }}\",\n  \"fechaActualizacion\": \"{{ $json.denunciaFormal.fechaActualizacion }}\",\n  \"fuente\": \"{{ $json.denunciaFormal.fuente }}\",\n  \"mensajeOriginal\": {{ $json.denunciaFormal.mensajeOriginal ? JSON.stringify($json.denunciaFormal.mensajeOriginal) : 'null' }},\n  \"mensajeConfirmacion\": {{ JSON.stringify($json.denunciaFormal.mensajeConfirmacion) }}\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2064,
+        304
+      ],
+      "id": "8b1eadb0-c9cd-4059-b110-1dfa9cf23151",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "denuncias",
+        "fields": " idSeguimiento,chatId,numeroReportante,tipo,descripcion,ubicacion,coordenadas,fechaHoraIncidente,responsable,evidenciaDisponible,severidad,urgencia,prioridad,clasificacion,requiereAtencionInmediata,recomendaciones,estado,fechaRecepcion,fechaActualizacion,fuente,mensajeOriginal,mensajeConfirmacion",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2288,
+        304
+      ],
+      "id": "0bb91a43-5034-46db-885f-2408d4de73d8",
+      "name": "Guardar Denuncia en BD1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "PLACEHOLDER_MONGODB_ID",
+          "name": "MongoDB EcoManager"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const denuncia = $input.item.json;\n\nconst mensajeConfirmacion = `✅ *¡Denuncia Registrada Exitosamente!*\\n\\n` +\n  `📋 *ID de Seguimiento:* ${denuncia.idSeguimiento}\\n\\n` +\n  `*Resumen de tu reporte:*\\n` +\n  `🏷️ Tipo: ${denuncia.tipo?.toUpperCase()}\\n` +\n  `📍 Ubicación: ${denuncia.ubicacion}\\n` +\n  `⚠️ Prioridad: ${denuncia.prioridad}/5\\n` +\n  `⏱️ Urgencia: ${denuncia.urgencia}\\n\\n` +\n  (denuncia.requiereAtencionInmediata ? `🚨 *Tu denuncia requiere atención inmediata*\\n\\n` : '') +\n  `*Próximos pasos:*\\n` +\n  `1️⃣ Tu denuncia será revisada por nuestro equipo\\n` +\n  `2️⃣ Se asignará a la autoridad competente\\n` +\n  `3️⃣ Recibirás actualizaciones a este número\\n\\n` +\n  (denuncia.recomendaciones?.length > 0 ?\n    `💡 *Recomendaciones:*\\n${denuncia.recomendaciones.map((r, i) => `${i+1}. ${r}`).join('\\n')}\\n\\n` : '') +\n  `Guarda tu ID: *${denuncia.idSeguimiento}*\\n` +\n  `Para consultar el estado, escríbeme \"estado ${denuncia.idSeguimiento}\"\\n\\n` +\n  `¡Gracias por cuidar el medio ambiente! 🌱`;\n\nreturn {\n  json: { ...denuncia, mensajeConfirmacion }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2512,
+        304
+      ],
+      "id": "bc703a87-de54-4b9b-8e2c-7f1fb418de94",
+      "name": "Mensaje Confirmación1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ecomanager-waha:3000/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"session\": \"default\",\n  \"chatId\": \"{{ $json.numeroReportante }}\",\n  \"text\": {{ JSON.stringify($json.mensajeConfirmacion) }}\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2960,
+        416
+      ],
+      "id": "5419f7b0-e9ec-4936-b73b-40e3009d860b",
+      "name": "Enviar Confirmación1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PLACEHOLDER_HEADERAUTH_ID",
+          "name": "X-Api-Key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "conversaciones",
+        "updateKey": "chatId",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        3184,
+        416
+      ],
+      "id": "53bad8eb-7255-4310-ac2f-1b7d80bb7ab6",
+      "name": "Marcar Conversación Completa1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "PLACEHOLDER_MONGODB_ID",
+          "name": "MongoDB EcoManager"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK - Completa",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3408,
+        416
+      ],
+      "id": "57d8dd82-56c3-4fd1-9b3e-9e05e28617a8",
+      "name": "Webhook OK (Completa)1"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "conversaciones",
+        "updateKey": "chatId",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        1808,
+        1168
+      ],
+      "id": "e61d7cb6-5c14-4171-b636-57c2bbe196b1",
+      "name": "Actualizar Conversación1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "PLACEHOLDER_MONGODB_ID",
+          "name": "MongoDB EcoManager"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ecomanager-waha:3000/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"session\": \"default\",\n  \"chatId\": \"{{ $('¿Denuncia Completa?1').item.json.from }}\",\n  \"text\": {{ JSON.stringify($('¿Denuncia Completa?1').item.json.mensajeParaUsuario) }}\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        1152
+      ],
+      "id": "268e2cec-d745-43a0-af02-1c4e2dc3d667",
+      "name": "Enviar Mensaje WhatsApp1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PLACEHOLDER_HEADERAUTH_ID",
+          "name": "X-Api-Key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK - Recopilando",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2256,
+        1168
+      ],
+      "id": "acf155bd-f487-4ff6-bf22-7d2db24a857e",
+      "name": "Webhook OK (Recopilando)1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.esMedia }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "img-if-001-0001-0001-000000000001"
+            },
+            {
+              "leftValue": "={{ $json.mediaType }}",
+              "rightValue": "image",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "img-if-001-0001-0001-000000000002"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [
+        -208,
+        208
+      ],
+      "id": "b0fb3931-38c3-4522-b4ed-6696dc114c92",
+      "name": "¿Es Imagen?"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================\n// MANEJAR IMAGEN RECIBIDA\n// Agrega la URL de la imagen al campo evidencia_url de la\n// conversación y notifica al usuario que fue recibida.\n// ============================================================\nconst datos = $input.item.json;\n\n// La URL de la imagen ya viene en datos.mediaUrl (provista por WAHA)\nconst mediaUrl = datos.mediaUrl || null;\n\n// Confirmación al usuario\nlet mensajeAcuse = '';\nif (mediaUrl) {\n  if (datos.mediaCaption && datos.mediaCaption.length > 0) {\n    mensajeAcuse = `📸 ¡Imagen recibida con éxito!\\nLa guardé como evidencia: \"${datos.mediaCaption}\".\\n\\n¿Puedes confirmarme la ubicación exacta del daño?`;\n  } else {\n    mensajeAcuse = '📸 ¡Imagen recibida! La guardé como evidencia fotográfica. 📁\\n\\n¿Puedes describir brevemente qué muestra la imagen y dónde fue tomada?';\n  }\n} else {\n  mensajeAcuse = '📸 Recibí tu imagen. ¿Puedes describir brevemente el daño ambiental y la ubicación?';\n}\n\nreturn {\n  json: {\n    ...datos,\n    mensajeRapido: mensajeAcuse,\n    debeResponderInmediato: true,\n    evidenciaUrl: mediaUrl,\n    // Flag para que Actualizar Conversación guarde la URL\n    tieneEvidenciaURL: !!mediaUrl,\n    intencion: 'imagen_recibida'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d5b48cd3-0963-4b0a-8f4d-6e8a4cedc496",
+      "name": "Manejar Imagen Recibida"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ecomanager-waha:3000/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"session\": \"default\",\n  \"chatId\": \"{{ $json.from }}\",\n  \"text\": {{ JSON.stringify($json.mensajeRapido) }}\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "784463c9-3d47-47ba-be87-c2066d09dc29",
+      "name": "Enviar Acuse Imagen",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PLACEHOLDER_HEADERAUTH_ID",
+          "name": "X-Api-Key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        0
+      ],
+      "id": "3759449d-4894-4453-b4c2-f503806e4a79",
+      "name": "Webhook OK (Imagen)"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "id": "guardado-fallo-check"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [
+        2288,
+        470
+      ],
+      "id": "guardado-exitoso-if-001",
+      "name": "¿Falló el Guardado?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const datos = $('Edit Fields').item.json;\nconst chatId = datos.chatId || datos.from;\nconst idSeguimiento = datos.idSeguimiento || 'N/A';\n\nconst mensajeError = `⚠️ *Hubo un problema al registrar tu denuncia*\\n\\nNo pudimos guardarla en este momento (folio intentado: ${idSeguimiento}).\\n\\nPor favor intenta enviar tu reporte de nuevo en unos minutos, o contacta directamente a la Dirección de Ecología si es urgente.`;\n\nreturn {\n  json: { chatId, mensajeError, idSeguimiento, guardadoFallido: true }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2512,
+        560
+      ],
+      "id": "mensaje-error-guardado-001",
+      "name": "Mensaje Error Guardado"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ecomanager-waha:3000/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"session\": \"default\",\n  \"chatId\": \"{{ $json.chatId }}\",\n  \"text\": {{ JSON.stringify($json.mensajeError) }}\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2736,
+        560
+      ],
+      "id": "enviar-error-guardado-001",
+      "name": "Enviar Error Guardado",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PLACEHOLDER_HEADERAUTH_ID",
+          "name": "X-Api-Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: 'No se pudo guardar la denuncia, intenta de nuevo' }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2960,
+        560
+      ],
+      "id": "webhook-ok-error-guardado-001",
+      "name": "Webhook Error (Guardado)"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "¿Es Formulario Web?": {
+      "main": [
+        [
+          {
+            "node": "Crear Denuncia Formal1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Respuesta Rápida?1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Fuente Web?": {
+      "main": [
+        [
+          {
+            "node": "Webhook OK (Web)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar Confirmación1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook WhatsApp1": {
+      "main": [
+        [
+          {
+            "node": "Procesar Input1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procesar Input1": {
+      "main": [
+        [
+          {
+            "node": "¿Es Imagen?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Respuesta Rápida?1": {
+      "main": [
+        [
+          {
+            "node": "Enviar Respuesta Rápida1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Es Consulta?1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es Consulta?1": {
+      "main": [
+        [
+          {
+            "node": "¿Tiene ID?1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Buscar Conversación1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Tiene ID?1": {
+      "main": [
+        [
+          {
+            "node": "Buscar Denuncia en BD1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir ID Consulta1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Denuncia en BD1": {
+      "main": [
+        [
+          {
+            "node": "Formatear Respuesta Consulta1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Respuesta Consulta1": {
+      "main": [
+        [
+          {
+            "node": "Enviar Respuesta Consulta1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Respuesta Consulta1": {
+      "main": [
+        [
+          {
+            "node": "Webhook OK (Consulta)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedir ID Consulta1": {
+      "main": [
+        [
+          {
+            "node": "Webhook OK (Pedir ID)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Respuesta Rápida1": {
+      "main": [
+        [
+          {
+            "node": "Webhook OK (Rápido)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Conversación1": {
+      "main": [
+        [
+          {
+            "node": "Preparar Contexto IA1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Contexto IA1": {
+      "main": [
+        [
+          {
+            "node": "Message a model1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model1": {
+      "main": [
+        [
+          {
+            "node": "Procesar Respuesta IA1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procesar Respuesta IA1": {
+      "main": [
+        [
+          {
+            "node": "¿Denuncia Completa?1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Denuncia Completa?1": {
+      "main": [
+        [
+          {
+            "node": "Crear Denuncia Formal1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Actualizar Conversación1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Denuncia Formal1": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Guardar Denuncia en BD1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Denuncia en BD1": {
+      "main": [
+        [
+          {
+            "node": "¿Falló el Guardado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensaje Confirmación1": {
+      "main": [
+        [
+          {
+            "node": "¿Fuente Web?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Confirmación1": {
+      "main": [
+        [
+          {
+            "node": "Marcar Conversación Completa1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Conversación Completa1": {
+      "main": [
+        [
+          {
+            "node": "Webhook OK (Completa)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Conversación1": {
+      "main": [
+        [
+          {
+            "node": "Enviar Mensaje WhatsApp1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Mensaje WhatsApp1": {
+      "main": [
+        [
+          {
+            "node": "Webhook OK (Recopilando)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es Imagen?": {
+      "main": [
+        [
+          {
+            "node": "Manejar Imagen Recibida",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Es Formulario Web?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manejar Imagen Recibida": {
+      "main": [
+        [
+          {
+            "node": "Enviar Acuse Imagen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Acuse Imagen": {
+      "main": [
+        [
+          {
+            "node": "Webhook OK (Imagen)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Falló el Guardado?": {
+      "main": [
+        [
+          {
+            "node": "Mensaje Error Guardado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mensaje Confirmación1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensaje Error Guardado": {
+      "main": [
+        [
+          {
+            "node": "Enviar Error Guardado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Error Guardado": {
+      "main": [
+        [
+          {
+            "node": "Webhook Error (Guardado)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "61688796-a237-436f-9d6e-588e2f5af229",
+  "meta": {
+    "instanceId": "b2f7ed336fc965755bef5bdbc82b33efea35aa909cf0e20d5ec7163d393f2844"
+  },
+  "id": "34MssTe4YlLPRj9U",
+  "tags": []
+}

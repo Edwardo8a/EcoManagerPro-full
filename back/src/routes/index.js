@@ -13,6 +13,7 @@ import chatbotRoutes from './chatbotRoutes.js';
 import alertasRoutes from './alertasRoutes.js';
 import adminRoutes from './adminRoutes.js';
 import gobiernoRoutes from './gobiernoRoutes.js';
+import semarnatRoutes from './semarnatRoutes.js';
 import { healthCheck } from '../controllers/denunciaController.js';
 
 const router = express.Router();
@@ -31,6 +32,7 @@ router.use('/chatbot', chatbotRoutes);
 router.use('/alertas', alertasRoutes);
 router.use('/admin', adminRoutes); 
 router.use('/gobierno', gobiernoRoutes);
+router.use('/semarnat', semarnatRoutes);
 router.get('/health', healthCheck);
 
 export default router;

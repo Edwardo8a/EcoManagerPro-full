@@ -5,7 +5,7 @@
 // =====================================================
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/authContext'
 import Header from '../components/sections/Header'
 import Modal from '../components/Modal'
 import { adminEmpresasAPI } from '../services/adminService'

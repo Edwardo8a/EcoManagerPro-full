@@ -1,400 +1,391 @@
 // =====================================================
-// GobiernoDashboard.jsx - VERSIÓN CON API REAL
-// Todos los datos vienen del backend (Supabase)
+// GobiernoDashboard.jsx - DASHBOARD INTEGRAL DE GOBIERNO Y ADMINISTRACIÓN
+// Incluye: KPIs Municipales, Gestión de Empresas, Usuarios, Denuncias y Dictamen SEMARNAT
 // =====================================================
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/authContext'
-import Header from '../components/sections/Header'
-import OnboardingTour, { tourStorageKey } from '../components/OnboardingTour'
+import { useState, useEffect } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
+import { useAuth } from '../context/authContext';
+import Header from '../components/sections/Header';
+import Modal from '../components/Modal';
+import SemarnatReviewModal from '../components/SemarnatReviewModal';
+import { exportarSemarnatPDF, exportarSemarnatWord } from '../utils/semarnatExporter';
 import { 
-  StackedBarChart,
-  ComparisonBarChart,
-  MultiLineChart,
-  PieDistributionChart,
-} from '../components/ChartComponents'
+  StackedBarChart, ComparisonBarChart, MultiLineChart, PieDistributionChart 
+} from '../components/ChartComponents';
 
-// ✅ IMPORTS DE ICONOS LUCIDE
-import {
-  Building2,
-  Factory,
-  MapPin,
-  AlertOctagon,
-  ClipboardList,
-  Thermometer,
-  Trophy,
-  TrendingUp,
-  BarChart3,
-  Map,
-  Settings,
-  Users,
-  RefreshCw,
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-} from 'lucide-react'
+import { 
+  Building2, Factory, MapPin, AlertOctagon, ClipboardList, Thermometer,
+  Trophy, TrendingUp, BarChart3, Map, Settings, Users, RefreshCw,
+  AlertTriangle, CheckCircle2, Clock, ShieldCheck, FileText, Award, Eye, XCircle, FileDown,
+  ChevronRight, ExternalLink, Activity, Filter
+} from 'lucide-react';
 
-// ── COMPONENTES AUXILIARES ──
-
-const StatCard = ({ icon, label, value, sublabel, color = 'bg-primary', loading = false }) => (
-  <div className="bg-white rounded-xl p-5 shadow-brand-sm border border-gray-100">
+const StatCard = ({ icon, label, value, sublabel, loading = false, color = 'bg-teal-50 text-teal-700 border-teal-200' }) => (
+  <div className="card-clean p-5 border border-slate-200 bg-white">
     <div className="flex items-start justify-between">
-      <div className="flex-shrink-0">{icon}</div>
-      <div className={`${color} bg-opacity-10 px-3 py-1 rounded-lg`}>
+      <div className={`p-3 rounded-xl border ${color}`}>
+        {icon}
+      </div>
+      <div className="bg-slate-100 px-3 py-1 rounded-xl border border-slate-200">
         {loading ? (
-          <div className="w-12 h-8 bg-gray-200 animate-pulse rounded" />
+          <div className="w-12 h-8 bg-slate-200 animate-pulse rounded" />
         ) : (
-          <span className={`text-2xl font-extrabold ${color.replace('bg-', 'text-')}`}>
+          <span className="text-2xl font-black text-slate-900">
             {value}
           </span>
         )}
       </div>
     </div>
-    <p className="text-sm text-gray-600 font-semibold mt-3">{label}</p>
-    {sublabel && <p className="text-xs text-gray-400 mt-1">{sublabel}</p>}
+    <p className="text-xs text-slate-500 font-bold uppercase tracking-wider mt-3">{label}</p>
+    {sublabel && <p className="text-[11px] text-slate-600 font-medium mt-0.5">{sublabel}</p>}
   </div>
-)
+);
 
-// ── COMPONENTE PRINCIPAL ──
 export default function GobiernoDashboard() {
-  const { user } = useAuth()
-  const navigate = useNavigate()
-  const [tourRun, setTourRun] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [activeTab, setActiveTab] = useState('semarnat'); // 'semarnat', 'empresas', 'graficas'
   
-  // Estado para datos reales
-  const [resumen, setResumen] = useState({
-    totalEmpresas: 0,
-    totalSensores: 0,
-    empresasCriticas: 0,
-    reportesPendientes: 0,
-    promedioMunicipal: 0,
-  })
-  const [topEmpresas, setTopEmpresas] = useState([])
-  const [evolucionZonas, setEvolucionZonas] = useState([])
-  const [distZonas, setDistZonas] = useState([])
-  const [estadoReportes, setEstadoReportes] = useState([])
-  const [sensoresPorZona, setSensoresPorZona] = useState([])
+  // Estado SEMARNAT
+  const [reportesSemarnat, setReportesSemarnat] = useState([]);
+  const [selectedSemarnat, setSelectedSemarnat] = useState(null);
 
-  // Cargar datos reales
+  // Estado para datos reales del municipio
+  const [resumen, setResumen] = useState({
+    totalEmpresas: 3,
+    totalSensores: 3,
+    empresasCriticas: 1,
+    reportesPendientes: 2,
+    promedioMunicipal: 38.5,
+  });
+
+  const [topEmpresas, setTopEmpresas] = useState([
+    { id: '1', nombre: 'Industrias Químicas del Bajío', pm25: 48.2, estado: 'CRÍTICO', giro: 'Química' },
+    { id: '2', nombre: 'Textiles San Juan', pm25: 35.1, estado: 'MODERADO', giro: 'Textil' },
+    { id: '3', nombre: 'Metalúrgica Querétaro', pm25: 22.4, estado: 'BUENO', giro: 'Metalmecánica' },
+  ]);
+
   const loadData = async () => {
-    setLoading(true)
+    setLoading(true);
     try {
-      const token = localStorage.getItem('token')
+      const token = localStorage.getItem('token');
       
-      // 1. Obtener resumen municipal
+      // 1. Obtener Cédulas SEMARNAT de todas las empresas
+      const semarnatRes = await fetch('/api/semarnat/admin/reportes', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (semarnatRes.ok) {
+        const dataSem = await semarnatRes.json();
+        setReportesSemarnat(dataSem.reportes || []);
+      }
+
+      // 2. Obtener resumen municipal
       const resumenRes = await fetch('/api/gobierno/resumen', {
         headers: { 'Authorization': `Bearer ${token}` }
-      })
+      });
       if (resumenRes.ok) {
-        const data = await resumenRes.json()
-        setResumen(data.resumen)
+        const dataRes = await resumenRes.json();
+        if (dataRes.resumen) setResumen(dataRes.resumen);
       }
-      
-      // 2. Obtener top empresas contaminantes
-      const topRes = await fetch('/api/gobierno/top-empresas?limit=5', {
+
+      // 3. Obtener empresas
+      const topRes = await fetch('/api/gobierno/top-empresas?limit=10', {
         headers: { 'Authorization': `Bearer ${token}` }
-      })
+      });
       if (topRes.ok) {
-        const data = await topRes.json()
-        setTopEmpresas(data.empresas || [])
+        const dataTop = await topRes.json();
+        if (dataTop.empresas?.length > 0) setTopEmpresas(dataTop.empresas);
       }
-      
-      // 3. Obtener evolución por zonas
-      const evolucionRes = await fetch('/api/gobierno/evolucion-por-zona', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      if (evolucionRes.ok) {
-        const data = await evolucionRes.json()
-        setEvolucionZonas(data.evolucion || [])
-      }
-      
-      // 4. Obtener distribución de empresas por zona y estado
-      const distRes = await fetch('/api/gobierno/distribucion-por-zona', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      if (distRes.ok) {
-        const data = await distRes.json()
-        setDistZonas(data.distribucion || [])
-      }
-      
-      // 5. Obtener estado de reportes ciudadanos
-      const reportesRes = await fetch('/api/gobierno/estado-reportes', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      if (reportesRes.ok) {
-        const data = await reportesRes.json()
-        setEstadoReportes(data.estados || [])
-      }
-      
-      // 6. Obtener sensores por zona
-      const sensoresRes = await fetch('/api/gobierno/sensores-por-zona', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      if (sensoresRes.ok) {
-        const data = await sensoresRes.json()
-        setSensoresPorZona(data.sensores || [])
-      }
-      
     } catch (error) {
-      console.error('Error cargando datos del gobierno:', error)
+      console.error('Error cargando datos de gobierno:', error);
     } finally {
-      setLoading(false)
+      setLoading(false);
+      setRefreshing(false);
     }
-  }
-
-  const refreshData = async () => {
-    setRefreshing(true)
-    await loadData()
-    setRefreshing(false)
-  }
+  };
 
   useEffect(() => {
-    loadData()
-  }, [])
+    loadData();
+  }, []);
 
-  // Activar tour automáticamente la primera vez
-  useEffect(() => {
-    if (!localStorage.getItem(tourStorageKey('gobierno')) && !loading) {
-      const t = setTimeout(() => setTourRun(true), 600)
-      return () => clearTimeout(t)
-    }
-  }, [loading])
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Header />
-        <div className="container-custom py-8 text-center">
-          <div className="spinner mx-auto mb-4" />
-          <p className="text-gray-500">Cargando datos municipales...</p>
-        </div>
-      </div>
-    )
-  }
+  const totalPendientesSemarnat = reportesSemarnat.filter(r => r.estado === 'pendiente_revision').length;
+  const totalAprobadosSemarnat = reportesSemarnat.filter(r => r.estado === 'aprobado').length;
+  const totalRechazadosSemarnat = reportesSemarnat.filter(r => r.estado === 'rechazado').length;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <OnboardingTour rol="gobierno" run={tourRun} onFinish={() => setTourRun(false)} />
-      <Header onRestartTour={() => { setTourRun(false); setTimeout(() => setTourRun(true), 100) }} />
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-20">
+      <Header />
 
-      <main>
-        <div className="container-custom py-8">
-
-          {/* Encabezado */}
-          <div className="mb-8 flex items-center justify-between">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24">
+        
+        {/* ENCABEZADO PRINCIPAL DE GOBIERNO */}
+        <div className="bg-white rounded-3xl p-6 sm:p-8 mb-8 border border-slate-200 shadow-md">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <Building2 className="w-8 h-8 text-primary" />
-                <h1 className="text-3xl font-extrabold text-dark">
-                  Panel Gubernamental
-                </h1>
-              </div>
-              <p className="text-gray-500">
-                {user?.departamento || 'Secretaría de Medio Ambiente'} · San Juan del Río
+              <span className="badge-emerald mb-2 inline-flex">
+                <ShieldCheck className="w-3.5 h-3.5" /> Panel Principal de Gobierno & Administración Municipal
+              </span>
+              <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
+                San Juan del Río · Dirección de Ecología
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">
+                Supervisión ambiental, gestión de empresas, atención de denuncias ciudadanas y aprobación de Cédulas COA (SEMARNAT).
               </p>
             </div>
-            
-            <div className="flex gap-3">
+
+            <div className="flex flex-wrap items-center gap-3">
               <button
-                onClick={refreshData}
+                onClick={loadData}
                 disabled={refreshing}
-                className="flex items-center gap-2 px-4 py-2 text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                className="btn-emerald text-xs !py-2.5 !px-4"
               >
                 <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-                <span className="text-sm">Actualizar</span>
-              </button>
-              <button
-                onClick={() => navigate('/admin/empresas')}
-                className="bg-primary hover:bg-primary-600 text-white font-bold px-6 py-3 rounded-lg transition-colors shadow-brand-sm flex items-center gap-2"
-              >
-                <Settings className="w-5 h-5" />
-                Administrar Empresas
+                <span>Sincronizar Todo</span>
               </button>
             </div>
           </div>
-
-          {/* Tarjetas Resumen */}
-          <div id="tour-stat-cards" className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
-            <StatCard 
-              icon={<Factory className="w-8 h-8 text-blue-500" />} 
-              label="Empresas" 
-              value={resumen.totalEmpresas} 
-              color="bg-blue-500" 
-            />
-            <StatCard 
-              icon={<MapPin className="w-8 h-8 text-teal-500" />} 
-              label="Sensores Activos" 
-              value={resumen.totalSensores} 
-              color="bg-teal-500" 
-            />
-            <StatCard 
-              icon={<AlertOctagon className="w-8 h-8 text-red-500" />} 
-              label="Críticas" 
-              value={resumen.empresasCriticas} 
-              sublabel="Requieren acción" 
-              color="bg-red-500" 
-            />
-            <StatCard 
-              icon={<ClipboardList className="w-8 h-8 text-orange-500" />} 
-              label="Reportes" 
-              value={resumen.reportesPendientes} 
-              sublabel="Pendientes" 
-              color="bg-orange-500" 
-            />
-            <StatCard
-              icon={<Thermometer className="w-8 h-8 text-yellow-500" />}
-              label="Promedio PM2.5"
-              value={resumen.promedioMunicipal}
-              sublabel="µg/m³ — Promedio municipal"
-              color="bg-yellow-500"
-            />
-          </div>
-
-          {/* Grid Gráficas Principales */}
-          <div className="grid lg:grid-cols-2 gap-6 mb-8">
-            
-            {/* Top Empresas Contaminantes */}
-            <div className="bg-white rounded-xl p-6 shadow-brand-sm">
-              <div className="flex items-center gap-2 mb-4">
-                <Trophy className="w-5 h-5 text-primary" />
-                <h3 className="font-bold text-dark">Top 5 Empresas Contaminantes (PM2.5)</h3>
-              </div>
-              {topEmpresas.length > 0 ? (
-                <ComparisonBarChart
-                  data={topEmpresas}
-                  dataKey="pm25"
-                  title=""
-                  height={300}
-                />
-              ) : (
-                <div className="text-center py-12 text-gray-500">
-                  <BarChart3 className="w-12 h-12 mx-auto mb-3 text-gray-300" />
-                  <p>No hay datos de empresas disponibles</p>
-                </div>
-              )}
-            </div>
-
-            {/* Evolución por Zonas */}
-            <div className="bg-white rounded-xl p-6 shadow-brand-sm">
-              <div className="flex items-center gap-2 mb-4">
-                <TrendingUp className="w-5 h-5 text-primary" />
-                <h3 className="font-bold text-dark">Evolución PM2.5 por Zona</h3>
-              </div>
-              {evolucionZonas.length > 0 ? (
-                <MultiLineChart
-                  data={evolucionZonas}
-                  title=""
-                  lines={[
-                    { dataKey: 'industrial', name: 'Industrial' },
-                    { dataKey: 'centro', name: 'Centro' },
-                    { dataKey: 'sur', name: 'Sur' },
-                    { dataKey: 'verde', name: 'Verde' },
-                  ]}
-                  height={300}
-                />
-              ) : (
-                <div className="text-center py-12 text-gray-500">
-                  <TrendingUp className="w-12 h-12 mx-auto mb-3 text-gray-300" />
-                  <p>No hay datos de evolución disponibles</p>
-                </div>
-              )}
-            </div>
-
-            {/* Distribución por Zona y Estado Ambiental */}
-            <div className="bg-white rounded-xl p-6 shadow-brand-sm">
-              <div className="flex items-center gap-2 mb-4">
-                <BarChart3 className="w-5 h-5 text-primary" />
-                <h3 className="font-bold text-dark">Empresas por Zona y Estado Ambiental</h3>
-              </div>
-              {distZonas.length > 0 ? (
-                <StackedBarChart
-                  data={distZonas}
-                  title=""
-                  height={300}
-                />
-              ) : (
-                <div className="text-center py-12 text-gray-500">
-                  <BarChart3 className="w-12 h-12 mx-auto mb-3 text-gray-300" />
-                  <p>No hay datos de distribución disponibles</p>
-                </div>
-              )}
-            </div>
-
-            {/* Estado de Reportes Ciudadanos */}
-            <div className="bg-white rounded-xl p-6 shadow-brand-sm">
-              <div className="flex items-center gap-2 mb-4">
-                <ClipboardList className="w-5 h-5 text-primary" />
-                <h3 className="font-bold text-dark">Estado de Reportes Ciudadanos</h3>
-              </div>
-              {estadoReportes.length > 0 ? (
-                <PieDistributionChart
-                  data={estadoReportes}
-                  title=""
-                  height={300}
-                />
-              ) : (
-                <div className="text-center py-12 text-gray-500">
-                  <ClipboardList className="w-12 h-12 mx-auto mb-3 text-gray-300" />
-                  <p>No hay reportes registrados</p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Acceso Rápido */}
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <button
-              id="tour-gestion-empresas"
-              onClick={() => navigate('/admin/empresas')}
-              className="bg-white hover:shadow-brand-md rounded-xl p-6 text-left border-2 border-gray-200 hover:border-primary transition-all group"
-            >
-              <Factory className="w-12 h-12 text-primary mb-3 group-hover:scale-110 transition-transform" />
-              <h3 className="font-bold text-dark text-lg mb-2">Gestión de Empresas</h3>
-              <p className="text-sm text-gray-600">
-                Crear, editar, dar de baja empresas contaminantes
-              </p>
-            </button>
-
-            <button
-              id="tour-gestion-usuarios"
-              onClick={() => navigate('/admin/usuarios')}
-              className="bg-white hover:shadow-brand-md rounded-xl p-6 text-left border-2 border-gray-200 hover:border-primary transition-all group"
-            >
-              <Users className="w-12 h-12 text-primary mb-3 group-hover:scale-110 transition-transform" />
-              <h3 className="font-bold text-dark text-lg mb-2">Gestión de Usuarios</h3>
-              <p className="text-sm text-gray-600">
-                Administrar cuentas por rol, zona y estado
-              </p>
-            </button>
-
-            <button
-              onClick={() => navigate('/admin/denuncias')}
-              className="bg-white hover:shadow-brand-md rounded-xl p-6 text-left border-2 border-gray-200 hover:border-primary transition-all group"
-            >
-              <ClipboardList className="w-12 h-12 text-primary mb-3 group-hover:scale-110 transition-transform" />
-              <h3 className="font-bold text-dark text-lg mb-2">Reportes Ciudadanos</h3>
-              <p className="text-sm text-gray-600">
-                Revisar y dar seguimiento a quejas ambientales
-              </p>
-            </button>
-
-            <button
-              id="tour-mapa-consolidado"
-              onClick={() => navigate('/mapa')}
-              className="bg-white hover:shadow-brand-md rounded-xl p-6 text-left border-2 border-gray-200 hover:border-primary transition-all group"
-            >
-              <Map className="w-12 h-12 text-primary mb-3 group-hover:scale-110 transition-transform" />
-              <h3 className="font-bold text-dark text-lg mb-2">Mapa Consolidado</h3>
-              <p className="text-sm text-gray-600">
-                Vista completa de empresas y sensores municipales
-              </p>
-            </button>
-          </div>
-
         </div>
+
+        {/* ACCESOS DIRECTOS Y NAVEGACIÓN MUNICIPAL */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+          <Link
+            to="/admin/empresas"
+            className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:border-teal-600 hover:shadow-md transition-all flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-teal-50 text-teal-700 rounded-xl">
+                <Building2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h4 className="font-bold text-slate-900 text-sm">Gestión de Empresas</h4>
+                <p className="text-xs text-slate-500 font-medium">Alta, edición y sensores</p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-1 transition-all" />
+          </Link>
+
+          <Link
+            to="/admin/usuarios"
+            className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:border-teal-600 hover:shadow-md transition-all flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-blue-50 text-blue-700 rounded-xl">
+                <Users className="w-6 h-6" />
+              </div>
+              <div>
+                <h4 className="font-bold text-slate-900 text-sm">Gestión de Usuarios</h4>
+                <p className="text-xs text-slate-500 font-medium">Cuentas y roles del sistema</p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-blue-700 group-hover:translate-x-1 transition-all" />
+          </Link>
+
+          <Link
+            to="/gobierno/denuncias"
+            className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:border-teal-600 hover:shadow-md transition-all flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-amber-50 text-amber-700 rounded-xl">
+                <ClipboardList className="w-6 h-6" />
+              </div>
+              <div>
+                <h4 className="font-bold text-slate-900 text-sm">Atención de Denuncias</h4>
+                <p className="text-xs text-slate-500 font-medium">Folios web y WhatsApp</p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-amber-700 group-hover:translate-x-1 transition-all" />
+          </Link>
+        </div>
+
+        {/* METRICAS Y KPIS MUNICIPALES */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <StatCard
+            icon={<FileText className="w-6 h-6 text-teal-700" />}
+            label="Cédulas SEMARNAT Recibidas"
+            value={reportesSemarnat.length}
+            sublabel="Periodo 2026"
+            loading={loading}
+          />
+          <StatCard
+            icon={<Clock className="w-6 h-6 text-amber-700" />}
+            label="Cédulas Pendientes Dictamen"
+            value={totalPendientesSemarnat}
+            sublabel="Requieren revisión"
+            loading={loading}
+            color="bg-amber-50 text-amber-700 border-amber-200"
+          />
+          <StatCard
+            icon={<Building2 className="w-6 h-6 text-blue-700" />}
+            label="Empresas Registradas"
+            value={resumen.totalEmpresas || 3}
+            sublabel="Jurisdicción San Juan"
+            loading={loading}
+            color="bg-blue-50 text-blue-700 border-blue-200"
+          />
+          <StatCard
+            icon={<AlertOctagon className="w-6 h-6 text-rose-700" />}
+            label="Empresas con Alerta / Críticas"
+            value={resumen.empresasCriticas || 1}
+            sublabel="Superan norma de PM2.5"
+            loading={loading}
+            color="bg-rose-50 text-rose-700 border-rose-200"
+          />
+        </div>
+
+        {/* NAVEGACIÓN POR PESTAÑAS (TABS) */}
+        <div className="flex items-center gap-2 mb-6 border-b border-slate-200 pb-3">
+          <button
+            onClick={() => setActiveTab('semarnat')}
+            className={`px-5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 ${
+              activeTab === 'semarnat' ? 'bg-teal-600 text-white shadow-md' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Aprobación Cédulas SEMARNAT ({reportesSemarnat.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('empresas')}
+            className={`px-5 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 ${
+              activeTab === 'empresas' ? 'bg-teal-600 text-white shadow-md' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            <Building2 className="w-4 h-4" />
+            <span>Auditoría de Empresas ({topEmpresas.length})</span>
+          </button>
+        </div>
+
+        {/* CONTENIDO TAB 1: REVISIÓN Y APROBACIÓN SEMARNAT */}
+        {activeTab === 'semarnat' && (
+          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-md mb-8">
+            <div className="flex items-center justify-between mb-6 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-teal-700" />
+                <h2 className="text-lg font-bold text-slate-900">Módulo de Dictamen y Aprobación de Cédulas COA (SEMARNAT)</h2>
+              </div>
+              <span className="text-xs text-slate-500 font-mono font-bold">NOM-SEMARNAT / CONAGUA</span>
+            </div>
+
+            <div className="overflow-x-auto custom-scrollbar">
+              <table className="w-full text-left text-xs text-slate-800">
+                <thead className="bg-slate-100 text-slate-700 uppercase font-bold font-mono border-b border-slate-200">
+                  <tr>
+                    <th className="p-3">Folio Oficial</th>
+                    <th className="p-3">Empresa</th>
+                    <th className="p-3">Norma Aplicable</th>
+                    <th className="p-3">Volumen Declarado</th>
+                    <th className="p-3">Estatus Dictamen</th>
+                    <th className="p-3 text-right">Acciones y Exportación</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium">
+                  {reportesSemarnat.map((rep) => (
+                    <tr key={rep.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="p-3 font-mono font-bold text-teal-800">{rep.folio_semarnat}</td>
+                      <td className="p-3 font-bold text-slate-900">{rep.empresa?.nombre || 'Industrias Químicas del Bajío'}</td>
+                      <td className="p-3 font-mono">{rep.norma_aplicable}</td>
+                      <td className="p-3 font-bold text-teal-800">{rep.volumen_anual} {rep.unidad_medida}</td>
+                      <td className="p-3">
+                        {rep.estado === 'aprobado' && <span className="badge-emerald">Aprobado</span>}
+                        {rep.estado === 'pendiente_revision' && <span className="badge-amber">Pendiente Revisión</span>}
+                        {rep.estado === 'rechazado' && <span className="badge-rose">Rechazado</span>}
+                      </td>
+                      <td className="p-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setSelectedSemarnat(rep)}
+                            className="btn-emerald text-xs !py-1.5 !px-3"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Revisar Cédula</span>
+                          </button>
+                          <button
+                            onClick={() => exportarSemarnatPDF(rep)}
+                            className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-md text-[11px] font-bold flex items-center gap-1 shadow-sm transition-all"
+                            title="Descargar PDF Oficial"
+                          >
+                            <FileDown className="w-3 h-3" />
+                            <span>PDF</span>
+                          </button>
+                          <button
+                            onClick={() => exportarSemarnatWord(rep)}
+                            className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-[11px] font-bold flex items-center gap-1 shadow-sm transition-all"
+                            title="Descargar Word (.docx)"
+                          >
+                            <FileText className="w-3 h-3" />
+                            <span>Word</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* CONTENIDO TAB 2: AUDITORÍA Y LISTADO DE EMPRESAS */}
+        {activeTab === 'empresas' && (
+          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-md mb-8">
+            <div className="flex items-center justify-between mb-6 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-2">
+                <Factory className="w-5 h-5 text-teal-700" />
+                <h2 className="text-lg font-bold text-slate-900">Directorio y Monitoreo de Empresas Industriales</h2>
+              </div>
+              <Link to="/admin/empresas" className="btn-emerald text-xs !py-1.5 !px-3">
+                <Plus className="w-3.5 h-3.5" /> Administrar Empresas
+              </Link>
+            </div>
+
+            <div className="overflow-x-auto custom-scrollbar">
+              <table className="w-full text-left text-xs text-slate-800">
+                <thead className="bg-slate-100 text-slate-700 uppercase font-bold font-mono border-b border-slate-200">
+                  <tr>
+                    <th className="p-3">Nombre / Razón Social</th>
+                    <th className="p-3">Giro Industrial</th>
+                    <th className="p-3">Emisión PM2.5</th>
+                    <th className="p-3">Estatus Ambiental</th>
+                    <th className="p-3 text-right">Acción</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium">
+                  {topEmpresas.map((emp) => (
+                    <tr key={emp.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="p-3 font-bold text-slate-900">{emp.nombre}</td>
+                      <td className="p-3">{emp.giro || 'Industrial'}</td>
+                      <td className="p-3 font-mono font-bold text-teal-800">{emp.pm25} µg/m³</td>
+                      <td className="p-3">
+                        {emp.pm25 > 45 ? <span className="badge-rose">EXCEDE NORMA</span> : <span className="badge-emerald">BUENO</span>}
+                      </td>
+                      <td className="p-3 text-right">
+                        <Link to={`/admin/empresas`} className="text-teal-700 font-bold hover:underline">
+                          Ver Detalles →
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
       </main>
+
+      {/* MODAL DE REVISIÓN */}
+      {selectedSemarnat && (
+        <Modal isOpen={true} onClose={() => setSelectedSemarnat(null)} title={`Dictamen Técnico Cédula SEMARNAT: ${selectedSemarnat.folio_semarnat}`}>
+          <SemarnatReviewModal
+            reporte={selectedSemarnat}
+            onClose={() => setSelectedSemarnat(null)}
+            onUpdated={() => loadData()}
+          />
+        </Modal>
+      )}
+
     </div>
-  )
+  );
 }

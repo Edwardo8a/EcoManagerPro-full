@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { authenticate } from '../middlewares/authMiddleware.js';
-import { optionalAuth } from '../middlewares/optionalAuthMiddleware.js'; // 👈 NUEVO
+import { optionalAuth } from '../middlewares/optionalAuthMiddleware.js';
 import { authorize } from '../middlewares/roleMiddleware.js';
 import { normalizarBody, validarCampos, validarHoneypot, validarCaptcha, verificarDuplicados } from '../middlewares/denunciaMiddleware.js';
 import {
   crearDenuncia, recibirDenunciaWebhook, testDenunciaWebhook, obtenerDenuncia,
-  listarDenuncias, actualizarEstado, obtenerEstadisticasDenuncias, webhookStatus
+  listarDenuncias, actualizarEstado, obtenerEstadisticasDenuncias, webhookStatus,
+  obtenerDenunciasEmpresa, actualizarEstadoEmpresa
 } from '../controllers/denunciaController.js';
 import { supabase } from '../config/database.js';
 
@@ -17,10 +18,13 @@ router.get('/webhook-status', webhookStatus);
 if (process.env.NODE_ENV !== 'production') router.post('/test', testDenunciaWebhook);
 
 // ==================== RUTA PARA CREAR DENUNCIA (CON AUTENTICACIÓN OPCIONAL) ====================
-// Usa optionalAuth: si hay token válido, guarda usuario_id; si no, sigue con null
 router.post('/', optionalAuth, normalizarBody, validarHoneypot, validarCaptcha, validarCampos, verificarDuplicados, crearDenuncia);
 
-// ==================== RUTA PARA MIS DENUNCIAS (REQUIERE AUTENTICACIÓN) ====================
+// ==================== RUTA PARA EMPRESA ====================
+router.get('/empresa', authenticate, authorize(['empresa', 'gobierno', 'admin']), obtenerDenunciasEmpresa);
+router.patch('/empresa/:id/estado', authenticate, authorize(['empresa', 'gobierno', 'admin']), actualizarEstadoEmpresa);
+
+// ==================== RUTA PARA MIS DENUNCIAS (CIUDADANO) ====================
 router.get('/mis-denuncias', authenticate, async (req, res) => {
   try {
     console.log(`[mis-denuncias] Buscando denuncias para usuario: ${req.userId}`);
@@ -35,8 +39,6 @@ router.get('/mis-denuncias', authenticate, async (req, res) => {
       console.error('[mis-denuncias] Error Supabase:', error);
       throw error;
     }
-
-    console.log(`[mis-denuncias] Encontradas ${denuncias?.length || 0} denuncias`);
 
     const denunciasFormateadas = (denuncias || []).map(d => {
       let coordenadas = null;
@@ -82,7 +84,7 @@ router.get('/mis-denuncias', authenticate, async (req, res) => {
   }
 });
 
-// ==================== RUTAS PROTEGIDAS PARA ADMIN ====================
+// ==================== RUTAS PROTEGIDAS PARA ADMIN / GOBIERNO ====================
 router.get('/estadisticas', authenticate, authorize(['admin', 'gobierno']), obtenerEstadisticasDenuncias);
 router.get('/', authenticate, authorize(['admin', 'gobierno']), listarDenuncias);
 router.patch('/:id/estado', authenticate, authorize(['admin', 'gobierno']), actualizarEstado);

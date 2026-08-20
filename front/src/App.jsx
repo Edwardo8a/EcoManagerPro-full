@@ -5,6 +5,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider, useAuth } from './context/authContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import { PublicRoute } from './components/PublicRoute'
+import SessionGuard from './components/SessionGuard'
 
 // ── Páginas Públicas ──
 import LandingPage    from './pages/LandingPage'
@@ -78,7 +79,7 @@ function AppRoutes() {
     <>
       <Routes>
 
-        {/* ── PÚBLICA SIEMPRE ── */}
+        {/* ── PÚBLICA SIEMPRE (sin protección de sesión) ── */}
         <Route path="/"          element={<LandingPage />} />
         <Route path="/denuncias" element={<DenunciaPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -91,29 +92,50 @@ function AppRoutes() {
         {/* ── REDIRECCIÓN INTELIGENTE ── */}
         <Route path="/dashboard" element={<SmartDashboardRedirect />} />
 
-        {/* ── CIUDADANO ── */}
+        {/* ── CIUDADANO (con protección de inactividad) ── */}
         <Route element={<ProtectedRoute allowedRoles={['ciudadano']} />}>
-          <Route path="/dashboard/ciudadano" element={<CiudadanoDashboard />} />
-          <Route path="/mis-denuncias"       element={<DenunciaPage />} />
+          <Route path="/dashboard/ciudadano" element={
+            <SessionGuard><CiudadanoDashboard /></SessionGuard>
+          } />
+          <Route path="/mis-denuncias" element={
+            <SessionGuard><DenunciaPage /></SessionGuard>
+          } />
         </Route>
 
-        {/* ── EMPRESA ── */}
+        {/* ── EMPRESA (con protección de inactividad) ── */}
         <Route element={<ProtectedRoute allowedRoles={['empresa']} />}>
-          <Route path="/dashboard/empresa" element={<EmpresaDashboard />} />
+          <Route path="/dashboard/empresa" element={
+            <SessionGuard><EmpresaDashboard /></SessionGuard>
+          } />
         </Route>
 
-        {/* ── GOBIERNO + ADMIN ── */}
+        {/* ── GOBIERNO + ADMIN (con protección de inactividad) ── */}
         <Route element={<ProtectedRoute allowedRoles={['gobierno', 'admin']} />}>
-          <Route path="/dashboard/gobierno" element={<GobiernoDashboard />} />
-          <Route path="/admin/empresas"     element={<AdminEmpresas />} />
-          <Route path="/admin/usuarios"     element={<AdminUsuarios />} />
-          <Route path="/admin/denuncias"    element={<GobiernoDenuncias />} />
+          <Route path="/dashboard/gobierno" element={
+            <SessionGuard><GobiernoDashboard /></SessionGuard>
+          } />
+          <Route path="/admin/empresas" element={
+            <SessionGuard><AdminEmpresas /></SessionGuard>
+          } />
+          <Route path="/admin/usuarios" element={
+            <SessionGuard><AdminUsuarios /></SessionGuard>
+          } />
+          <Route path="/admin/denuncias" element={
+            <SessionGuard><GobiernoDenuncias /></SessionGuard>
+          } />
+          <Route path="/gobierno/denuncias" element={
+            <SessionGuard><GobiernoDenuncias /></SessionGuard>
+          } />
         </Route>
 
-        {/* ── COMPARTIDAS (todos los roles autenticados) ── */}
+        {/* ── COMPARTIDAS (todos los roles autenticados con protección de inactividad) ── */}
         <Route element={<ProtectedRoute allowedRoles={['ciudadano', 'empresa', 'gobierno', 'admin']} />}>
-          <Route path="/mapa"   element={<DashboardPage />} />
-          <Route path="/search" element={<SearchPage />} />
+          <Route path="/mapa" element={
+            <SessionGuard><DashboardPage /></SessionGuard>
+          } />
+          <Route path="/search" element={
+            <SessionGuard><SearchPage /></SessionGuard>
+          } />
         </Route>
 
         {/* ── 404 ── */}

@@ -1,35 +1,52 @@
 // src/config/api.js
-// En desarrollo, usa el proxy de Vite (relativo)
-// En producción, usa la URL completa
+/**
+ * Singleton Configurator for Frontend API & Endpoints
+ */
+class ApiConfigManager {
+  constructor() {
+    if (ApiConfigManager.instance) {
+      return ApiConfigManager.instance;
+    }
 
-const isDevelopment = import.meta.env.DEV;
-const API_BASE = isDevelopment 
-  ? '/api'  // Vite redirigirá a http://localhost:3001/api
-  : (import.meta.env.VITE_API_URL || 'https://tu-dominio.com/api');
+    this.isDev = import.meta.env.DEV;
+    this.apiBase = this.isDev 
+      ? '/api'  // Vite proxy dev
+      : (import.meta.env.VITE_API_URL || '/api');
 
-export const API_ENDPOINTS = {
-  base: API_BASE,
-  auth: {
-    register: `${API_BASE}/auth/register`,
-    login: `${API_BASE}/auth/login`,
-    logout: `${API_BASE}/auth/logout`,
-    me: `${API_BASE}/auth/me`,
-  },
-  dashboard: `${API_BASE}/dashboard`,
-  search: `${API_BASE}/search`,
-  sensors: `${API_BASE}/sensors`,
-  empresas: `${API_BASE}/empresas`,
-  denuncias: `${API_BASE}/denuncias`,
-  admin: {
-    empresas: `${API_BASE}/admin/empresas`,
-    usuarios: `${API_BASE}/admin/usuarios`,
-  },
-};
+    this.endpoints = Object.freeze({
+      base: this.apiBase,
+      auth: {
+        register: `${this.apiBase}/auth/register`,
+        login: `${this.apiBase}/auth/login`,
+        logout: `${this.apiBase}/auth/logout`,
+        me: `${this.apiBase}/auth/me`,
+      },
+      dashboard: `${this.apiBase}/dashboard`,
+      search: `${this.apiBase}/search`,
+      sensors: `${this.apiBase}/sensors`,
+      empresas: `${this.apiBase}/empresas`,
+      denuncias: `${this.apiBase}/denuncias`,
+      admin: {
+        empresas: `${this.apiBase}/admin/empresas`,
+        usuarios: `${this.apiBase}/admin/usuarios`,
+      },
+    });
 
-export const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
-  return {
-    'Content-Type': 'application/json',
-    ...(token && { Authorization: `Bearer ${token}` }),
-  };
-};
+    ApiConfigManager.instance = this;
+  }
+
+  getAuthHeaders() {
+    const token = localStorage.getItem('token');
+    return {
+      'Content-Type': 'application/json',
+      ...(token && { Authorization: `Bearer ${token}` }),
+    };
+  }
+}
+
+const apiConfig = new ApiConfigManager();
+Object.freeze(apiConfig);
+
+export const API_ENDPOINTS = apiConfig.endpoints;
+export const getAuthHeaders = () => apiConfig.getAuthHeaders();
+export default apiConfig;

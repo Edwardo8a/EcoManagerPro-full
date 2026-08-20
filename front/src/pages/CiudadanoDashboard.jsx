@@ -1,542 +1,381 @@
 // =====================================================
-// CiudadanoDashboard.jsx - VERSIÓN CON API REAL
-// Todos los datos vienen del backend, no hay MOCK data
+// CiudadanoDashboard.jsx - TEMA DE ALTO CONTRASTE Y ALTA LEGIBILIDAD
 // =====================================================
-import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
-import MarkerClusterGroup from 'react-leaflet-cluster'
-import 'leaflet/dist/leaflet.css'
-import 'react-leaflet-cluster/dist/assets/MarkerCluster.css'
-import 'react-leaflet-cluster/dist/assets/MarkerCluster.Default.css'
-import { useAuth } from '../context/authContext'
-import Header from '../components/sections/Header'
-import { TimeSeriesChart, PieDistributionChart } from '../components/ChartComponents'
-import Modal from '../components/Modal'
-import DenunciaForm from '../components/DenunciaForm'
-import { createCustomIcon, SensorPopup } from '../components/map/MapComponents'
-import OnboardingTour, { tourStorageKey } from '../components/OnboardingTour'
-import { sensorService } from '../services/sensorService'
+import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
+import { useAuth } from '../context/authContext';
+import Header from '../components/sections/Header';
+import Modal from '../components/Modal';
+import DenunciaForm from '../components/DenunciaForm';
 
-// ✅ IMPORTS DE ICONOS LUCIDE
 import {
-  ClipboardList,
-  Thermometer,
-  AlertTriangle,
-  Leaf,
-  Search,
-  CheckCircle2,
-  BarChart3,
-  Map,
-  Hand,
-  Megaphone,
-  RefreshCw,
-  Eye,
-  MapPin,
-  Calendar,
-  Building2,
-  Clock,
-} from 'lucide-react'
+  ClipboardList, AlertTriangle, CheckCircle2, Search,
+  RefreshCw, MapPin, Calendar, Building2, Clock,
+  MessageSquare, Plus, Activity, Filter, ShieldAlert, Sparkles, ExternalLink, Award
+} from 'lucide-react';
 
-// ── COMPONENTES AUXILIARES ──
-
-const StatCard = ({ icon, label, value, color = 'bg-primary', loading = false, subtext }) => {
-  const isNumeric = typeof value === 'number' || !isNaN(value)
-  
+const StatCard = ({ icon, label, value, badgeText, badgeColor = 'badge-emerald', loading = false }) => {
   return (
-    <div className="bg-white rounded-xl p-6 shadow-brand-sm border border-gray-100">
+    <div className="card-clean-hover p-5 relative overflow-hidden group">
       <div className="flex items-center justify-between mb-3">
-        <div className="flex-shrink-0">{icon}</div>
-        <div className={`${isNumeric ? 'w-12 h-12' : 'h-12 px-3 min-w-[48px]'} ${color} bg-opacity-10 rounded-lg flex items-center justify-center`}>
-          {loading ? (
-            <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          ) : (
-            <span className={`${isNumeric ? 'text-2xl' : 'text-sm'} font-extrabold ${color.replace('bg-', 'text-')} truncate`}>
-              {value}
+        <div className="p-3 bg-teal-50 rounded-xl text-teal-700 border border-teal-200">
+          {icon}
+        </div>
+        {badgeText && <span className={badgeColor}>{badgeText}</span>}
+      </div>
+      <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">{label}</p>
+      {loading ? (
+        <div className="h-8 w-16 bg-slate-200 animate-pulse rounded-lg mt-1"></div>
+      ) : (
+        <h3 className="text-3xl font-black text-slate-900 tracking-tight">{value}</h3>
+      )}
+    </div>
+  );
+};
+
+const ReporteCard = ({ reporte, onVerDetalle }) => {
+  const estadoConfig = {
+    'pendiente': { color: 'badge-amber', icon: <Clock className="w-3 h-3" />, label: 'Pendiente' },
+    'en_proceso': { color: 'badge-emerald', icon: <Activity className="w-3 h-3" />, label: 'En Proceso' },
+    'atendida': { color: 'badge-emerald', icon: <CheckCircle2 className="w-3 h-3" />, label: 'Atendida' },
+    'rechazada': { color: 'badge-rose', icon: <AlertTriangle className="w-3 h-3" />, label: 'Rechazada' },
+  };
+
+  const estadoKey = reporte.estado?.toLowerCase() || 'pendiente';
+  const cfg = estadoConfig[estadoKey] || estadoConfig.pendiente;
+
+  return (
+    <div 
+      className="card-clean-hover p-5 cursor-pointer bg-white"
+      onClick={() => onVerDetalle && onVerDetalle(reporte)}
+    >
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <span className="font-mono text-xs font-bold text-teal-800 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
+          {reporte.folio || reporte.idSeguimiento || 'SIN FOLIO'}
+        </span>
+        <div className="flex items-center gap-2">
+          <span className={cfg.color}>{cfg.icon} {cfg.label}</span>
+          {reporte.urgencia && (
+            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-amber-800 border border-amber-300">
+              {reporte.urgencia}
             </span>
           )}
         </div>
       </div>
-      <p className="text-sm text-gray-600 font-semibold">{label}</p>
-      {subtext && <p className="text-xs text-gray-400 mt-1">{subtext}</p>}
-    </div>
-  )
-}
 
-const ReporteCard = ({ reporte, onVerDetalle }) => {
-  const estadoConfig = {
-    'nueva': { color: 'bg-blue-100 text-blue-700', icon: <Search className="w-3 h-3 inline" />, label: 'Nueva' },
-    'pendiente': { color: 'bg-blue-100 text-blue-700', icon: <Search className="w-3 h-3 inline" />, label: 'Pendiente' },
-    'en_proceso': { color: 'bg-yellow-100 text-yellow-700', icon: <Clock className="w-3 h-3 inline" />, label: 'En Proceso' },
-    'atendida': { color: 'bg-green-100 text-green-700', icon: <CheckCircle2 className="w-3 h-3 inline" />, label: 'Atendida' },
-    'cerrada': { color: 'bg-gray-100 text-gray-700', icon: <CheckCircle2 className="w-3 h-3 inline" />, label: 'Cerrada' },
-  }
+      <h4 className="font-bold text-slate-900 text-base mb-1.5 line-clamp-1">{reporte.tipo}</h4>
+      <p className="text-xs text-slate-600 line-clamp-2 mb-4 leading-relaxed font-medium">{reporte.descripcion}</p>
 
-  const estadoKey = reporte.estado?.toLowerCase() || 'pendiente'
-  const cfg = estadoConfig[estadoKey] || estadoConfig.pendiente
-
-  const fechaFormateada = reporte.created_at 
-    ? new Date(reporte.created_at).toLocaleDateString('es-MX')
-    : 'Fecha no disponible'
-
-  return (
-    <div className="bg-white rounded-xl p-5 shadow-brand-sm border-l-4 border-primary hover:shadow-brand-md transition-all cursor-pointer"
-         onClick={() => onVerDetalle && onVerDetalle(reporte)}>
-      <div className="flex items-start justify-between mb-3">
-        <div className="flex-1">
-          <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <span className={`text-xs font-bold px-2 py-1 rounded-full ${cfg.color} flex items-center gap-1`}>
-              {cfg.icon} {cfg.label}
-            </span>
-            <span className="text-xs font-bold px-2 py-1 rounded-full border bg-orange-100 text-orange-700">
-              {reporte.urgencia?.toUpperCase() || 'MEDIA'}
-            </span>
-          </div>
-          <h3 className="font-bold text-dark text-base mb-2">{reporte.tipo}</h3>
-          <p className="text-sm text-gray-600 leading-relaxed line-clamp-2">{reporte.descripcion}</p>
-        </div>
-      </div>
-
-      <div className="mt-3 flex items-center justify-between text-xs text-gray-400">
-        <div className="flex items-center gap-2">
-          <MapPin className="w-3 h-3" />
-          <span className="truncate max-w-[150px]">{reporte.ubicacion || 'Sin ubicación'}</span>
-        </div>
-        <span>{fechaFormateada}</span>
-      </div>
-
-      {reporte.responsable && (
-        <div className="mt-2 flex items-center gap-1 text-xs text-gray-400">
-          <Building2 className="w-3 h-3" />
-          <span>Responsable: {reporte.responsable}</span>
-        </div>
-      )}
-
-      {reporte.notaAdmin && (
-        <div className="mt-3 pt-3 border-t border-gray-100">
-          <p className="text-xs text-gray-500 font-semibold mb-1">Respuesta oficial:</p>
-          <p className="text-xs text-gray-600">{reporte.notaAdmin}</p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// Modal de detalle de denuncia
-const DetalleDenunciaModal = ({ denuncia, onClose }) => {
-  if (!denuncia) return null
-
-  const estadoConfig = {
-    'nueva': { color: 'bg-blue-100 text-blue-700', label: 'Nueva' },
-    'pendiente': { color: 'bg-blue-100 text-blue-700', label: 'Pendiente' },
-    'en_proceso': { color: 'bg-yellow-100 text-yellow-700', label: 'En Proceso' },
-    'atendida': { color: 'bg-green-100 text-green-700', label: 'Atendida' },
-    'cerrada': { color: 'bg-gray-100 text-gray-700', label: 'Cerrada' },
-  }
-  const cfg = estadoConfig[denuncia.estado?.toLowerCase()] || estadoConfig.pendiente
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <span className={`text-xs font-bold px-2 py-1 rounded-full ${cfg.color}`}>
-          {cfg.label}
+      <div className="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-100 pt-3">
+        <span className="flex items-center gap-1 font-semibold">
+          <MapPin className="w-3.5 h-3.5 text-teal-700" />
+          <span className="truncate max-w-[180px]">{reporte.ubicacion || 'San Juan del Río'}</span>
         </span>
-        <span className="text-xs text-gray-400">ID: {denuncia.idSeguimiento}</span>
+        <span className="flex items-center gap-1 font-mono text-slate-500 font-semibold">
+          <Calendar className="w-3.5 h-3.5 text-slate-400" />
+          {reporte.created_at ? new Date(reporte.created_at).toLocaleDateString('es-MX') : 'Reciente'}
+        </span>
       </div>
-
-      <div>
-        <h3 className="text-lg font-bold text-dark">{denuncia.tipo}</h3>
-        <p className="text-sm text-gray-600 mt-2">{denuncia.descripcion}</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 text-sm">
-        <div>
-          <p className="text-xs text-gray-400 font-semibold">Ubicación</p>
-          <p className="text-gray-700 flex items-center gap-1 mt-1">
-            <MapPin className="w-3 h-3" /> {denuncia.ubicacion || 'No especificada'}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs text-gray-400 font-semibold">Fecha de reporte</p>
-          <p className="text-gray-700 flex items-center gap-1 mt-1">
-            <Calendar className="w-3 h-3" /> 
-            {denuncia.created_at ? new Date(denuncia.created_at).toLocaleString('es-MX') : 'No disponible'}
-          </p>
-        </div>
-      </div>
-
-      {denuncia.fecha_incidente && (
-        <div>
-          <p className="text-xs text-gray-400 font-semibold">Fecha del incidente</p>
-          <p className="text-gray-700">{new Date(denuncia.fecha_incidente).toLocaleString('es-MX')}</p>
-        </div>
-      )}
-
-      {denuncia.responsable && (
-        <div>
-          <p className="text-xs text-gray-400 font-semibold">Responsable señalado</p>
-          <p className="text-gray-700 flex items-center gap-1">
-            <Building2 className="w-3 h-3" /> {denuncia.responsable}
-          </p>
-        </div>
-      )}
-
-      {denuncia.coordenadas && (
-        <div>
-          <p className="text-xs text-gray-400 font-semibold">Coordenadas</p>
-          <p className="text-gray-700 text-xs font-mono">
-            {denuncia.coordenadas.lat}, {denuncia.coordenadas.lng}
-          </p>
-        </div>
-      )}
-
-      {denuncia.notaAdmin && (
-        <div className="bg-gray-50 p-3 rounded-lg">
-          <p className="text-xs text-gray-500 font-semibold mb-1">Nota de la autoridad</p>
-          <p className="text-sm text-gray-700">{denuncia.notaAdmin}</p>
-        </div>
-      )}
-
-      <button
-        onClick={onClose}
-        className="w-full mt-4 bg-primary hover:bg-primary-600 text-white font-bold py-2 rounded-lg transition-colors"
-      >
-        Cerrar
-      </button>
     </div>
-  )
-}
+  );
+};
 
-// ── COMPONENTE PRINCIPAL ──
 export default function CiudadanoDashboard() {
-  const { user } = useAuth()
-  
-  const [showNuevoReporte, setShowNuevoReporte] = useState(false)
-  const [reportes, setReportes] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [dashboardData, setDashboardData] = useState(null)
-  const [tourRun, setTourRun] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
-  const [selectedDenuncia, setSelectedDenuncia] = useState(null)
+  const { user } = useAuth();
+  const [showNuevoReporte, setShowNuevoReporte] = useState(false);
+  const [reportes, setReportes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedDenuncia, setSelectedDenuncia] = useState(null);
+  const [activeFilter, setActiveFilter] = useState('mis');
 
-  // Cargar datos reales
   const loadData = async () => {
-    setLoading(true)
+    setRefreshing(true);
     try {
-      // 1. Cargar datos del dashboard (sensores y estadísticas)
-      const data = await sensorService.getDashboardData()
-      setDashboardData(data)
-      
-      // 2. Cargar reportes del usuario autenticado
-      const token = localStorage.getItem('token')
+      const token = localStorage.getItem('token');
       const response = await fetch('/api/denuncias/mis-denuncias', {
         headers: { 
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         }
-      })
-      
+      });
       if (response.ok) {
-        const result = await response.json()
-        setReportes(result.denuncias || [])
-      } else {
-        console.error('Error cargando reportes:', response.status)
-        setReportes([])
+        const result = await response.json();
+        setReportes(result.denuncias || []);
       }
     } catch (error) {
-      console.error('Error cargando datos del dashboard:', error)
+      console.error('Error sincronizando datos:', error);
     } finally {
-      setLoading(false)
+      setLoading(false);
+      setRefreshing(false);
     }
-  }
+  };
 
-  const refreshData = async () => {
-    setRefreshing(true)
-    await loadData()
-    setRefreshing(false)
-  }
-
-  // Cargar datos al montar el componente
   useEffect(() => {
-    loadData()
-  }, [])
+    loadData();
+  }, []);
 
-  // Activar tour automáticamente la primera vez
-  useEffect(() => {
-    if (!localStorage.getItem(tourStorageKey('ciudadano')) && !loading) {
-      const t = setTimeout(() => setTourRun(true), 600)
-      return () => clearTimeout(t)
-    }
-  }, [loading])
+  const reportesFiltrados = reportes.filter(r => {
+    if (activeFilter === 'mis') return true;
+    if (activeFilter === 'en_proceso') return r.estado === 'en_proceso';
+    if (activeFilter === 'atendidas') return r.estado === 'atendida' || r.estado === 'cerrada';
+    return true;
+  });
 
-  const handleReporteCreado = (response) => {
-    console.log('✅ Reporte creado exitosamente:', response)
-    refreshData()
-    setShowNuevoReporte(false)
-  }
-
-  // Filtrar sensores de la zona del usuario
-  const userZone = user?.zone || 'Centro'
-  const sensoresCercanos = dashboardData?.markers?.filter(
-    s => s.zona?.nombre === userZone
-  ) || []
-
-  // Calcular estadísticas de calidad del aire de la zona
-  const promedioPM25 = sensoresCercanos.length > 0
-    ? Math.round(sensoresCercanos.reduce((acc, s) => acc + (s.pm25 || 0), 0) / sensoresCercanos.length)
-    : 0
-
-  const getCalidadTexto = (pm25) => {
-    if (pm25 > 150) return 'Crítica'
-    if (pm25 > 90) return 'Alta'
-    if (pm25 > 45) return 'Moderada'
-    return 'Buena'
-  }
-
-  const getCalidadColor = (pm25) => {
-    if (pm25 > 150) return 'bg-red-500'
-    if (pm25 > 90) return 'bg-orange-500'
-    if (pm25 > 45) return 'bg-yellow-500'
-    return 'bg-green-500'
-  }
-
-  // Preparar datos para la gráfica de distribución de reportes
-  const getDistribucionReportes = () => {
-    if (reportes.length === 0) {
-      return [{ name: 'Sin reportes', value: 1 }]
-    }
-    
-    const estados = {}
-    reportes.forEach(r => {
-      const estado = r.estado === 'atendida' ? 'Atendida' : 
-                     r.estado === 'en_proceso' ? 'En Proceso' : 'Pendiente'
-      estados[estado] = (estados[estado] || 0) + 1
-    })
-    
-    return Object.entries(estados).map(([name, value]) => ({ name, value }))
-  }
-
-  // Calcular alertas activas
-  const alertasActivas = sensoresCercanos.filter(s => s.status === 'ALTO' || s.status === 'CRITICO').length
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Header />
-        <div className="container-custom py-8 text-center">
-          <div className="spinner mx-auto mb-4" />
-          <p className="text-gray-500">Cargando tu dashboard...</p>
-        </div>
-      </div>
-    )
-  }
+  const totalAtendidas = reportes.filter(r => r.estado === 'atendida' || r.estado === 'cerrada').length;
+  const totalEnProceso = reportes.filter(r => r.estado === 'en_proceso' || r.estado === 'pendiente').length;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <OnboardingTour rol="ciudadano" run={tourRun} onFinish={() => setTourRun(false)} />
-      <Header onRestartTour={() => { setTourRun(false); setTimeout(() => setTourRun(true), 100) }} />
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-20">
+      <Header />
 
-      <main>
-        <div className="container-custom py-8">
-
-          {/* Bienvenida */}
-          <div className="mb-8 flex items-center justify-between">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24">
+        
+        {/* HERO BANNER */}
+        <div className="bg-white rounded-3xl p-6 sm:p-8 mb-8 border border-slate-200 shadow-md relative overflow-hidden">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div>
-              <h1 className="text-3xl font-extrabold text-dark mb-1">
-                Bienvenido, {user?.name} <Hand className="w-7 h-7 text-primary inline-block align-middle" aria-hidden="true" />
+              <div className="flex items-center gap-2 mb-2">
+                <span className="badge-emerald">
+                  <Sparkles className="w-3.5 h-3.5" /> Portal de Ciudadano Activo
+                </span>
+                <span className="text-xs font-bold font-mono text-slate-500">San Juan del Río</span>
+              </div>
+              <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
+                Hola, <span className="text-teal-700">{user?.name?.split(' ')[0] || 'Ciudadano'}</span> 👋
               </h1>
-              <p className="text-gray-500">
-                Tu zona: <strong className="text-dark">{userZone}</strong>
+              <p className="text-xs sm:text-sm text-slate-600 mt-2 max-w-2xl font-medium leading-relaxed">
+                Monitorea tus reportes ambientales, consulta el mapa en tiempo real o reporta cualquier anomalía por Web o WhatsApp con Inteligencia Artificial.
               </p>
             </div>
-            <button
-              onClick={refreshData}
-              disabled={refreshing}
-              className="flex items-center gap-2 px-4 py-2 text-primary hover:bg-primary/10 rounded-lg transition-colors"
-            >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-              <span className="text-sm">Actualizar</span>
-            </button>
-          </div>
 
-          {/* Tarjetas de Métricas */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-            <StatCard 
-              icon={<ClipboardList className="w-8 h-8 text-primary" />} 
-              label="Mis Reportes" 
-              value={reportes.length} 
-              color="bg-primary" 
-              subtext={`${reportes.filter(r => r.estado === 'pendiente').length} pendientes`}
-            />
-            <StatCard 
-              icon={<Thermometer className="w-8 h-8 text-yellow-500" />} 
-              label="Calidad del Aire" 
-              value={getCalidadTexto(promedioPM25)} 
-              color={getCalidadColor(promedioPM25)} 
-              subtext={`${promedioPM25} µg/m³ promedio`}
-            />
-            <StatCard 
-              icon={<AlertTriangle className="w-8 h-8 text-red-500" />} 
-              label="Alertas Activas" 
-              value={alertasActivas} 
-              color="bg-red-500" 
-              subtext="en tu zona"
-            />
-            <StatCard 
-              icon={<Leaf className="w-8 h-8 text-green-500" />} 
-              label="Sensores en Zona" 
-              value={sensoresCercanos.length} 
-              color="bg-green-500" 
-            />
-          </div>
-
-          {/* Grid Principal */}
-          <div className="grid lg:grid-cols-3 gap-6 mb-6">
-
-            {/* Columna Izquierda - Mapa */}
-            <div className="lg:col-span-2 space-y-6">
-              
-              {/* Mini-mapa de sensores de la zona */}
-              <div id="tour-mapa" className="bg-white rounded-xl p-6 shadow-brand-sm">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <Map className="w-5 h-5 text-primary" />
-                    <h3 className="font-bold text-dark">Sensores Cercanos a Ti</h3>
-                  </div>
-                  <span className="text-xs text-dark/50">
-                    {sensoresCercanos.length} sensores · zona {userZone}
-                  </span>
-                </div>
-                <div className="isolate relative z-0 h-64 rounded-lg overflow-hidden">
-                  {sensoresCercanos.length > 0 ? (
-                    <MapContainer
-                      center={[20.3880, -99.9574]}
-                      zoom={13}
-                      style={{ height: '100%', width: '100%' }}
-                      zoomControl={false}
-                      scrollWheelZoom={false}
-                    >
-                      <TileLayer
-                        url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-                        attribution="© OpenStreetMap © CartoDB"
-                      />
-                      <MarkerClusterGroup chunkedLoading>
-                        {sensoresCercanos.map(sensor => (
-                          <Marker
-                            key={sensor.id}
-                            position={sensor.position}
-                            icon={createCustomIcon(sensor.status, sensor.type)}
-                          >
-                            <Popup>
-                              <SensorPopup sensor={sensor} />
-                            </Popup>
-                          </Marker>
-                        ))}
-                      </MarkerClusterGroup>
-                    </MapContainer>
-                  ) : (
-                    <div className="h-full flex items-center justify-center bg-gray-100 rounded-lg">
-                      <p className="text-gray-500">No hay sensores en tu zona</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Columna Derecha - Distribución de reportes */}
-            <div>
-              <div className="bg-white rounded-xl p-6 shadow-brand-sm">
-                <PieDistributionChart
-                  data={getDistribucionReportes()}
-                  title="Estado de Mis Reportes"
-                  height={240}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Sección: Mis Reportes */}
-          <div id="tour-mis-reportes" className="bg-white rounded-xl p-6 shadow-brand-sm">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-2">
-                <ClipboardList className="w-6 h-6 text-primary" />
-                <h2 className="text-2xl font-extrabold text-dark">
-                  Mis Reportes Ambientales
-                </h2>
-              </div>
+            <div className="flex flex-wrap items-center gap-3">
               <button
-                id="tour-nuevo-reporte"
                 onClick={() => setShowNuevoReporte(true)}
-                className="bg-primary hover:bg-primary-600 text-white font-bold px-6 py-3 rounded-lg transition-colors shadow-brand-sm flex items-center gap-2"
+                className="btn-emerald"
               >
-                <span className="text-lg">+</span>
-                Nuevo Reporte
+                <Plus className="w-5 h-5" />
+                <span>Nuevo Reporte</span>
+              </button>
+
+              <button
+                onClick={loadData}
+                disabled={refreshing}
+                className="btn-outline-emerald !p-2.5"
+                title="Actualizar datos"
+              >
+                <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin text-teal-700' : ''}`} />
               </button>
             </div>
+          </div>
+        </div>
 
-            {reportes.length > 0 ? (
-              <div className="space-y-4">
-                {reportes.map(r => (
-                  <ReporteCard 
-                    key={r.id || r.idSeguimiento} 
-                    reporte={r} 
-                    onVerDetalle={setSelectedDenuncia}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-12">
-                <ClipboardList className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-                <h3 className="text-xl font-bold text-dark mb-2">
-                  Aún no has creado reportes
-                </h3>
-                <p className="text-gray-500 mb-6">
-                  Reporta situaciones ambientales en tu colonia
-                </p>
-                <button
-                  onClick={() => setShowNuevoReporte(true)}
-                  className="bg-primary text-white px-6 py-3 rounded-lg hover:bg-primary-600 transition-colors font-semibold flex items-center gap-2 mx-auto"
-                >
-                  <span className="text-lg">+</span>
-                  Crear Mi Primer Reporte
-                </button>
-              </div>
-            )}
+        {/* WHATSAPP ASSISTANT BANNER */}
+        <div className="bg-teal-50 rounded-2xl p-5 mb-8 border border-teal-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-teal-600 text-white flex items-center justify-center font-bold shadow-md">
+              <MessageSquare className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 text-base">EcoBot WhatsApp con Gemini AI</h3>
+              <p className="text-xs text-slate-600 mt-0.5 font-medium">
+                Envía fotos, audios o mensajes por WhatsApp y la IA registrará tu reporte automáticamente en tu cuenta.
+              </p>
+            </div>
+          </div>
+          <a
+            href="https://wa.me/525660491782?text=Hola%20EcoBot,%20quiero%20hacer%20un%20reporte%20ambiental"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-emerald text-xs !py-2.5 !px-4 whitespace-nowrap flex items-center gap-1.5"
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span>Chat con EcoBot (+52 56 6049 1782)</span>
+            <ExternalLink className="w-3.5 h-3.5 ml-0.5" />
+          </a>
+        </div>
+
+        {/* STATS GRID */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <StatCard
+            icon={<ClipboardList className="w-6 h-6" />}
+            label="Mis Reportes Registrados"
+            value={reportes.length}
+            badgeText="Total"
+            badgeColor="badge-emerald"
+            loading={loading}
+          />
+          <StatCard
+            icon={<Clock className="w-6 h-6 text-amber-700" />}
+            label="Reportes En Seguimiento"
+            value={totalEnProceso}
+            badgeText="En proceso"
+            badgeColor="badge-amber"
+            loading={loading}
+          />
+          <StatCard
+            icon={<CheckCircle2 className="w-6 h-6 text-emerald-700" />}
+            label="Reportes Atendidos"
+            value={totalAtendidas}
+            badgeText="Resueltos"
+            badgeColor="badge-emerald"
+            loading={loading}
+          />
+          <StatCard
+            icon={<Activity className="w-6 h-6 text-teal-700" />}
+            label="Índice Ambiental Local"
+            value="Buena (35 AQI)"
+            badgeText="Norma NOM"
+            badgeColor="badge-emerald"
+            loading={loading}
+          />
+        </div>
+
+        {/* SECCIÓN PRINCIPAL: FILTROS + MAPA & TIMELINE */}
+        <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-md mb-10">
+          
+          {/* TAB FILTERS */}
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-6 border-b border-slate-100 pb-4">
+            <div className="flex items-center gap-2">
+              <Filter className="w-5 h-5 text-teal-700" />
+              <h2 className="text-lg font-bold text-slate-900">Mis Reportes y Visualización Geoespacial</h2>
+            </div>
+
+            <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+              <button
+                onClick={() => setActiveFilter('mis')}
+                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  activeFilter === 'mis' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Mis Reportes ({reportes.length})
+              </button>
+              <button
+                onClick={() => setActiveFilter('en_proceso')}
+                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  activeFilter === 'en_proceso' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                En Proceso ({totalEnProceso})
+              </button>
+              <button
+                onClick={() => setActiveFilter('atendidas')}
+                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  activeFilter === 'atendidas' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Atendidos ({totalAtendidas})
+              </button>
+            </div>
           </div>
 
+          {/* GRID SPLIT: MAPA (IZQUIERDA) Y LISTADO (DERECHA) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            {/* MAPA INTERACTIVO LEAFLET */}
+            <div className="lg:col-span-7 h-[450px] rounded-2xl overflow-hidden border border-slate-200 relative z-10 shadow-md">
+              <MapContainer
+                center={[20.385, -100.002]}
+                zoom={13}
+                style={{ height: '100%', width: '100%' }}
+              >
+                <TileLayer
+                  url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+                  attribution='&copy; <a href="https://carto.com/">CARTO</a>'
+                />
+                {reportesFiltrados.map((rep, idx) => {
+                  if (!rep.coordenadas) return null;
+                  return (
+                    <Marker 
+                      key={rep.id || idx} 
+                      position={[rep.coordenadas.lat, rep.coordenadas.lng]}
+                    >
+                      <Popup>
+                        <div className="p-2 min-w-[200px] text-slate-900">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-teal-100 text-teal-800 uppercase">
+                            {rep.folio}
+                          </span>
+                          <h4 className="font-bold text-sm mt-1">{rep.tipo}</h4>
+                          <p className="text-xs text-slate-600 mt-1 line-clamp-2">{rep.descripcion}</p>
+                        </div>
+                      </Popup>
+                    </Marker>
+                  );
+                })}
+              </MapContainer>
+            </div>
+
+            {/* LISTADO TIMELINE DE REPORTES */}
+            <div className="lg:col-span-5 flex flex-col h-[450px]">
+              <div className="flex-1 overflow-y-auto pr-2 space-y-3 custom-scrollbar">
+                {loading ? (
+                  <div className="flex flex-col items-center justify-center h-full text-slate-500">
+                    <RefreshCw className="w-8 h-8 animate-spin text-teal-600 mb-2" />
+                    <p className="text-xs font-semibold">Cargando denuncias...</p>
+                  </div>
+                ) : reportesFiltrados.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full text-center p-6 bg-slate-50 rounded-2xl border border-slate-200">
+                    <ClipboardList className="w-12 h-12 text-slate-400 mb-3" />
+                    <h4 className="font-bold text-slate-900 text-sm">No hay reportes en esta sección</h4>
+                    <p className="text-xs text-slate-600 mt-1 mb-4 font-medium">Crea un reporte desde el botón superior o envía tu mensaje por WhatsApp.</p>
+                    <button
+                      onClick={() => setShowNuevoReporte(true)}
+                      className="btn-emerald text-xs !py-2 !px-4"
+                    >
+                      <Plus className="w-4 h-4" /> Crear Reporte Ahora
+                    </button>
+                  </div>
+                ) : (
+                  reportesFiltrados.map((reporte) => (
+                    <ReporteCard
+                      key={reporte.id || reporte.folio}
+                      reporte={reporte}
+                      onVerDetalle={(r) => setSelectedDenuncia(r)}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+
+          </div>
         </div>
+
       </main>
 
-      {/* Modal para nueva denuncia */}
-      <Modal
-        isOpen={showNuevoReporte}
-        onClose={() => setShowNuevoReporte(false)}
-        title={<span className="flex items-center gap-2"><Megaphone className="w-5 h-5 text-primary" aria-hidden="true" /> Nuevo Reporte Ambiental</span>}
-        size="max-w-3xl"
-      >
-        <DenunciaForm
-          onSuccess={handleReporteCreado}
-          onCancel={() => setShowNuevoReporte(false)}
-        />
-      </Modal>
+      {/* MODAL DETALLE DE REPORTES */}
+      <AnimatePresence>
+        {selectedDenuncia && (
+          <Modal isOpen={true} onClose={() => setSelectedDenuncia(null)} title={`Detalle de Reporte: ${selectedDenuncia.folio}`}>
+            <div className="space-y-4 text-slate-900">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <span className="text-sm font-bold text-teal-800">{selectedDenuncia.tipo}</span>
+                <span className="badge-emerald">{selectedDenuncia.estado}</span>
+              </div>
+              <p className="text-sm leading-relaxed text-slate-700 font-medium">{selectedDenuncia.descripcion}</p>
 
-      {/* Modal para ver detalle de denuncia */}
-      <Modal
-        isOpen={!!selectedDenuncia}
-        onClose={() => setSelectedDenuncia(null)}
-        title={
-          <span className="flex items-center gap-2">
-            <Eye className="w-5 h-5 text-primary" aria-hidden="true" />
-            Detalle de Denuncia
-          </span>
-        }
-        size="max-w-lg"
-      >
-        <DetalleDenunciaModal 
-          denuncia={selectedDenuncia} 
-          onClose={() => setSelectedDenuncia(null)} 
-        />
-      </Modal>
+              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <div>
+                  <span className="text-slate-500 block font-bold">Ubicación</span>
+                  <span className="text-slate-900 font-semibold">{selectedDenuncia.ubicacion || 'San Juan del Río'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block font-bold">Fecha de Registro</span>
+                  <span className="text-slate-900 font-semibold">{new Date(selectedDenuncia.created_at).toLocaleString('es-MX')}</span>
+                </div>
+              </div>
+            </div>
+          </Modal>
+        )}
+      </AnimatePresence>
+
+      {/* MODAL NUEVO REPORTE */}
+      {showNuevoReporte && (
+        <Modal isOpen={true} onClose={() => setShowNuevoReporte(false)} title="Crear Nuevo Reporte Ambiental">
+          <DenunciaForm onSuccess={() => { setShowNuevoReporte(false); loadData(); }} />
+        </Modal>
+      )}
     </div>
-  )
+  );
 }

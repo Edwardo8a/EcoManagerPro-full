@@ -1,9 +1,10 @@
 import axios from 'axios';
 import { supabase } from '../config/database.js';
+import config from '../config/config.js';
 import { getUltimasMediciones } from '../models/MedicionModel.js';
 import { getAllSensores } from '../models/SensorModel.js';
 
-const N8N_ALERTAS_WEBHOOK = process.env.N8N_ALERTAS_WEBHOOK || 'http://192.168.0.45:5678/webhook/alertas';
+const N8N_ALERTAS_WEBHOOK = config.n8n.webhookAlertas;
 
 function esCritico(medicion, contaminante) {
   const limite = contaminante?.limite_permitido || 100;

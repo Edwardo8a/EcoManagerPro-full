@@ -1,0 +1,65 @@
+services:
+  # ============================================
+  # n8n - Workflow Automation Platform
+  # ============================================
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: ecomanager-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - NODE_ENV=production
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=America/Mexico_City
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - mongo
+
+  # ============================================
+  # WAHA - WhatsApp HTTP API (Core)
+  # ============================================
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: ecomanager-waha
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - WAHA_DASHBOARD_USERNAME=admin
+      - WAHA_DASHBOARD_PASSWORD=admin123456
+      - WHATSAPP_SWAGGER_USERNAME=admin
+      - WHATSAPP_SWAGGER_PASSWORD=admin123456
+      - WAHA_API_KEY=admin123456
+      - WAHA_LOG_LEVEL=info
+    volumes:
+      - waha_data:/app/.sessions
+
+  # ============================================
+  # MongoDB - Base de datos para Chatbot y n8n
+  # ============================================
+  mongo:
+    image: mongo:7
+    container_name: ecomanager-mongo
+    restart: unless-stopped
+    ports:
+      - "27018:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=ecoadmin
+      - MONGO_INITDB_ROOT_PASSWORD=ecomanager2026
+      - MONGO_INITDB_DATABASE=chatbot
+    volumes:
+      - mongo_data:/data/db
+
+volumes:
+  n8n_data:
+    driver: local
+  waha_data:
+    driver: local
+  mongo_data:
+    driver: local

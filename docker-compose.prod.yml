@@ -1,0 +1,67 @@
+services:
+  # ============================================
+  # n8n - Workflow Automation Platform (ARM64 nativo)
+  # ============================================
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: ecomanager-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=0.0.0.0
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=https
+      - NODE_ENV=production
+      - WEBHOOK_URL=https://labs-army-practical-vol.trycloudflare.com/
+      - GENERIC_TIMEZONE=America/Mexico_City
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - mongo
+
+  # ============================================
+  # WAHA - WhatsApp HTTP API (Motor NOWEB para ARM64 resiliencia sin Chrome)
+  # ============================================
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: ecomanager-waha
+    platform: linux/amd64
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - WAHA_DASHBOARD_USERNAME=admin
+      - WAHA_DASHBOARD_PASSWORD=admin123456
+      - WHATSAPP_SWAGGER_USERNAME=admin
+      - WHATSAPP_SWAGGER_PASSWORD=admin123456
+      - WAHA_API_KEY=admin123456
+      - WAHA_LOG_LEVEL=info
+      - WHATSAPP_DEFAULT_ENGINE=NOWEB
+    volumes:
+      - waha_data:/app/.sessions
+
+  # ============================================
+  # MongoDB 6 - ARM64 nativo
+  # ============================================
+  mongo:
+    image: mongo:6
+    container_name: ecomanager-mongo
+    restart: unless-stopped
+    ports:
+      - "27018:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=ecoadmin
+      - MONGO_INITDB_ROOT_PASSWORD=ecomanager2026
+      - MONGO_INITDB_DATABASE=chatbot
+    volumes:
+      - mongo_data:/data/db
+
+volumes:
+  n8n_data:
+    driver: local
+  waha_data:
+    driver: local
+  mongo_data:
+    driver: local
